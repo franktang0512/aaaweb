@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>網站無障礙 AAA 檢測工具</title>
+<style>
+  :root {
+    --text: #111; --muted: #333; --bg: #fff; --panel: #f4f6f8; --line: #6b7280;
+    --primary: #0b3d91; --primary-text: #fff;
+    --fail: #9b0000; --fail-bg: #fdecec;
+    --warn: #5c3800; --warn-bg: #fff4dc;
+    --pass: #0a5020; --pass-bg: #e6f4ea;
+    --manual: #2b2b5c; --manual-bg: #ececf8;
+    --focus: #ffbf00;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 100%; }
+  body { margin: 0; font-family: system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; color: var(--text); background: var(--bg); line-height: 1.6; }
+  a { color: var(--primary); text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
+  .skip { position: absolute; left: -9999px; top: 0; background: var(--text); color: #fff; padding: 12px 16px; z-index: 10; }
+  .skip:focus { left: 8px; top: 8px; }
+  header.site { background: var(--primary); color: var(--primary-text); padding: 16px 24px; }
+  header.site h1 { margin: 0; font-size: 1.5rem; line-height: 1.5; }
+  header.site p { margin: 4px 0 0; max-width: 40em; }
+  nav.crumb { padding: 8px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  nav.crumb ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+  main { padding: 16px 24px 48px; max-width: 1400px; margin: 0 auto; }
+  h2 { font-size: 1.3rem; margin: 24px 0 8px; line-height: 1.5; }
+  h3 { font-size: 1.1rem; margin: 16px 0 8px; line-height: 1.5; }
+  p, li { max-width: 40em; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  button, .btn { font: inherit; min-height: 44px; min-width: 44px; padding: 8px 16px; border-radius: 6px; border: 2px solid var(--primary); background: #fff; color: var(--primary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  button.primary { background: var(--primary); color: #fff; }
+  button[aria-selected=true] { background: var(--primary); color: #fff; }
+  button:disabled { border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+  label { font-weight: 600; display: inline-block; margin-bottom: 4px; }
+  textarea, input[type=url], input[type=text], select { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); }
+  textarea { min-height: 200px; font-family: Consolas, "Courier New", monospace; font-size: .9rem; }
+  input[type=file] { font: inherit; min-height: 44px; padding: 8px 0; width: 100%; max-width: 100%; }
+  .row > * { min-width: 0; }
+  nav.crumb a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  @media (max-width: 480px) { main { padding: 12px; } .panel { padding: 12px; } header.site, nav.crumb { padding-left: 12px; padding-right: 12px; } }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 12px; }
+  .row > .grow { flex: 1 1 280px; }
+  .hint { color: var(--muted); font-size: .95rem; margin: 4px 0 0; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: .9rem; }
+  pre.cmd { background: #111; color: #fff; padding: 12px 16px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  @media (min-width: 1100px) { .layout.with-preview { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; }
+  .card { border-radius: 8px; padding: 12px 16px; border: 2px solid; }
+  .card strong { display: block; font-size: 2rem; line-height: 1.5; }
+  .card.fail { color: var(--fail); background: var(--fail-bg); }
+  .card.warn { color: var(--warn); background: var(--warn-bg); }
+  .card.pass { color: var(--pass); background: var(--pass-bg); }
+  .card.manual { color: var(--manual); background: var(--manual-bg); }
+  .verdict { font-size: 1.15rem; font-weight: 700; padding: 12px 16px; border-radius: 8px; border-left: 8px solid; }
+  .verdict.fail { background: var(--fail-bg); color: var(--fail); }
+  .verdict.ok { background: var(--pass-bg); color: var(--pass); }
+  .badge { display: inline-block; font-size: .85rem; font-weight: 700; padding: 0 8px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+  .badge.fail { color: var(--fail); background: var(--fail-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  .badge.pass, .badge.pass-partial { color: var(--pass); background: var(--pass-bg); }
+  .badge.manual { color: var(--manual); background: var(--manual-bg); }
+  .badge.lvl { color: var(--text); background: #fff; }
+  details.sc { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; background: #fff; }
+  details.sc > summary { padding: 8px 12px; min-height: 44px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  details.sc > summary .t { font-weight: 700; }
+  details.sc ol { margin: 0; padding: 0 16px 12px 40px; }
+  details.sc li { margin: 8px 0; max-width: none; }
+  .sel { display: block; word-break: break-all; color: var(--muted); }
+  .snip { display: block; background: var(--panel); padding: 4px 8px; border-radius: 4px; word-break: break-all; white-space: pre-wrap; }
+  .swatch { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: middle; border: 1px solid #000; border-radius: 3px; }
+  table.list { border-collapse: collapse; width: 100%; background: #fff; }
+  table.list th, table.list td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+  table.list th { background: var(--panel); }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+  .filters > div { min-width: 180px; }
+  .preview-wrap { position: sticky; top: 8px; }
+  .preview-box { width: 100%; height: 70vh; overflow: hidden; border: 2px solid var(--line); border-radius: 8px; background: #fff; position: relative; }
+  .preview-box iframe { border: 0; width: 1280px; height: 900px; transform-origin: 0 0; background: #fff; }
+  [hidden] { display: none !important; }
+  .status { margin-top: 12px; font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  footer { border-top: 1px solid var(--line); padding: 16px 24px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="site">
+  <h1>網站無障礙 AAA 檢測工具</h1>
+  <p>依據 <abbr title="Web Content Accessibility Guidelines，網頁內容無障礙指引">WCAG</abbr> 2.1（台灣《網站無障礙規範》的基礎）自動檢測 A、AA、AAA 等級的成功準則。</p>
+</header>
+<nav class="crumb" aria-label="目前位置">
+  <ol><li>目前位置：</li><li><a href="index.html" aria-current="page">檢測工具首頁</a></li></ol>
+</nav>
+
+<main id="main" tabindex="-1">
+  <h2 id="h-input">1. 選擇要檢測的內容</h2>
+  <div class="panel">
+    <div class="tabs" role="tablist" aria-labelledby="h-input">
+      <button type="button" role="tab" id="tab-cli" aria-controls="pane-cli" aria-selected="true">任何網址（建議）</button>
+      <button type="button" role="tab" id="tab-folder" aria-controls="pane-folder" aria-selected="false">上傳專案資料夾或檔案</button>
+      <button type="button" role="tab" id="tab-paste" aria-controls="pane-paste" aria-selected="false">貼上 HTML</button>
+      <button type="button" role="tab" id="tab-console" aria-controls="pane-console" aria-selected="false">在瀏覽器中直接檢測</button>
+    </div>
+
+    <section id="pane-cli" role="tabpanel" aria-labelledby="tab-cli">
+      <h3>用指令檢測任何網址，再開啟報告</h3>
+      <p>網頁無法直接讀取其他網站的內容（瀏覽器的跨網域限制），所以檢測外部網站時，請在這個資料夾開啟終端機，執行：</p>
+      <pre class="cmd">node check.mjs "https://www.example.gov.tw/" --level=AAA</pre>
+      <p class="hint">這個指令會用你電腦上的 Chrome 或 Edge 在背景開啟網頁，等前端框架（Vue、React 等）渲染完成後再檢測，並把報告存到 <code>reports</code> 資料夾。可加 <code>--wait=5000</code> 延長等待時間（毫秒）。</p>
+      <div class="row">
+        <div class="grow">
+          <label for="file-report">開啟報告檔（.json）</label>
+          <input type="file" id="file-report" accept=".json,application/json" multiple>
+        </div>
+      </div>
+    </section>
+
+    <section id="pane-folder" role="tabpanel" aria-labelledby="tab-folder" hidden>
+      <h3>檢測自己專案的 HTML 檔</h3>
+      <p>選擇整個專案資料夾時，工具會自動載入同一資料夾內的 CSS 與圖片，讓對比與版面的檢測結果更準確。</p>
+      <div class="row">
+        <div class="grow">
+          <label for="file-folder">選擇專案資料夾</label>
+          <input type="file" id="file-folder" webkitdirectory multiple>
+        </div>
+        <div class="grow">
+          <label for="file-html">或選擇 HTML 檔（可多選）</label>
+          <input type="file" id="file-html" accept=".html,.htm" multiple>
+        </div>
+      </div>
+      <p class="hint">選擇資料夾後，瀏覽器可能會詢問是否要上傳。檔案只會在你的電腦上讀取，不會傳送到任何地方。</p>
+    </section>
+
+    <section id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
+      <h3>貼上 <abbr title="HyperText Markup Language，超文字標記語言">HTML</abbr> 原始碼</h3>
+      <label for="paste-html">HTML 原始碼</label>
+      <textarea id="paste-html" spellcheck="false" placeholder="&lt;!DOCTYPE html&gt;&#10;&lt;html lang=&quot;zh-Hant-TW&quot;&gt;…"></textarea>
+      <div class="row">
+        <div class="grow">
+          <label for="paste-base">原始網址（選填，用來載入相對路徑的 CSS 與圖片）</label>
+          <input type="url" id="paste-base" placeholder="https://www.example.gov.tw/">
+        </div>
+        <button type="button" class="primary" id="btn-paste">開始檢測</button>
+      </div>
+      <p class="hint">貼上的頁面不會執行 JavaScript。若網站要靠 JavaScript 產生內容（例如 Vue），請改用「任何網址」。</p>
+    </section>
+
+    <section id="pane-console" role="tabpanel" aria-labelledby="tab-console" hidden>
+      <h3>在要檢測的網頁上直接執行</h3>
+      <p>這種方式最準確，因為它在你實際看到的頁面上執行，也能檢測需要登入的頁面。</p>
+      <ol>
+        <li>在 Chrome 或 Edge 開啟要檢測的網頁。</li>
+        <li>按 <kbd>F12</kbd> 開啟開發人員工具，切換到「主控台（Console）」。</li>
+        <li>按下方按鈕複製程式碼，貼到主控台後按 <kbd>Enter</kbd>。頁面右上角會出現檢測報告。</li>
+      </ol>
+      <div class="toolbar">
+        <button type="button" class="primary" id="btn-copy">複製主控台程式碼</button>
+        <a class="btn" id="bookmarklet" href="#">AAA 檢測</a>
+      </div>
+      <p class="hint">也可以把「AAA 檢測」按鈕拖曳到書籤列，之後在任何網頁按這個書籤就能檢測（部分網站的安全設定會阻擋書籤小程式）。</p>
+      <p id="copy-status" role="status" class="status"></p>
+    </section>
+
+    <div class="row">
+      <div>
+        <label for="level">目標等級</label>
+        <select id="level">
+          <option value="AAA" selected>AAA（最高）</option>
+          <option value="AA">AA（政府機關常見要求）</option>
+          <option value="A">A</option>
+        </select>
+      </div>
+    </div>
+    <p id="run-status" role="status" aria-live="polite" class="status"></p>
+  </div>
+
+  <div id="results-area" hidden>
+    <div class="layout" id="layout">
+      <div>
+        <h2 id="h-result" tabindex="-1">2. 檢測結果</h2>
+        <div class="row" id="page-pick-row" hidden>
+          <div class="grow">
+            <label for="page-pick">檢視的頁面</label>
+            <select id="page-pick"></select>
+          </div>
+        </div>
+        <p id="result-meta"></p>
+        <div id="verdict" class="verdict"></div>
+        <div class="cards" id="cards"></div>
+
+        <div class="tabs" role="tablist" aria-label="結果檢視方式">
+          <button type="button" role="tab" id="rtab-issues" aria-controls="rpane-issues" aria-selected="true">問題清單</button>
+          <button type="button" role="tab" id="rtab-list" aria-controls="rpane-list" aria-selected="false">準則總表</button>
+        </div>
+
+        <section id="rpane-issues" role="tabpanel" aria-labelledby="rtab-issues">
+          <div class="filters">
+            <div>
+              <label for="f-type">結果</label>
+              <select id="f-type">
+                <option value="all">全部</option>
+                <option value="fail">只看未通過</option>
+                <option value="warn">只看需確認</option>
+              </select>
+            </div>
+            <div class="grow" style="flex:1 1 220px">
+              <label for="f-text">搜尋（準則編號、名稱或說明）</label>
+              <input type="text" id="f-text" placeholder="例如 1.4.6 或 對比">
+            </div>
+          </div>
+          <div class="toolbar">
+            <button type="button" id="btn-expand">全部展開</button>
+            <button type="button" id="btn-collapse">全部收合</button>
+            <button type="button" id="btn-csv">匯出 CSV</button>
+            <button type="button" id="btn-json">下載 JSON 報告</button>
+          </div>
+          <div id="issues"></div>
+        </section>
+
+        <section id="rpane-list" role="tabpanel" aria-labelledby="rtab-list" hidden>
+          <p>「需人工檢查」的準則無法自動判斷（例如手語影片、閱讀難度、鍵盤陷阱），申請標章前必須逐項人工確認。</p>
+          <div style="overflow-x:auto">
+            <table class="list" id="crit-table">
+              <caption class="hint" style="text-align:left;padding:4px 0">WCAG 2.1 成功準則檢測狀態</caption>
+              <thead><tr><th scope="col">準則</th><th scope="col">名稱</th><th scope="col">等級</th><th scope="col">檢測方式</th><th scope="col">狀態</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div id="preview-col" hidden>
+        <div class="preview-wrap">
+          <h2 id="h-preview">預覽</h2>
+          <p class="hint">按問題清單中的「在預覽中標示」，會用紅框標出元素。</p>
+          <div class="preview-box" id="preview-box">
+            <iframe id="preview" title="受檢測頁面的預覽" sandbox="allow-same-origin"></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <p>自動檢測只能涵蓋部分準則。要申請數位發展部無障礙標章，仍須搭配官方檢測工具與人工檢查，並以官方公告的最新規範為準。</p>
+</footer>
+
+<script src="aaa-checker.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var RANK = AAAChecker.LEVEL_RANK;
+  var MODE_TEXT = { auto: '自動', partial: '部分自動', manual: '人工' };
+  var STATUS_TEXT = { fail: '未通過', warn: '需確認', pass: '自動檢測通過', 'pass-partial': '未發現問題（仍需人工）', manual: '需人工檢查' };
+  var TYPE_TEXT = { fail: '未通過', warn: '需確認' };
+
+  var pages = [];     // { name, report, srcdoc? }
+  var current = -1;
+  var previewPage = -1;
+
+  /* ---------- 頁籤 ---------- */
+  function setupTabs(tablist) {
+    var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role=tab]'));
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on);
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      });
+      if (focus) tab.focus();
+    }
+    tabs.forEach(function (t, i) {
+      t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1;
+      t.addEventListener('click', function () { select(t); });
+      t.addEventListener('keydown', function (e) {
+        var n = null;
+        if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') n = tabs[0];
+        else if (e.key === 'End') n = tabs[tabs.length - 1];
+        if (n) { e.preventDefault(); select(n, true); }
+      });
+    });
+  }
+  document.querySelectorAll('[role=tablist]').forEach(setupTabs);
+
+  function status(msg) { $('#run-status').textContent = msg; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function level() { return $('#level').value; }
+
+  /* ---------- 在 iframe 中執行檢測 ---------- */
+  var frame = $('#preview');
+  function loadIntoFrame(srcdoc) {
+    return new Promise(function (resolve) {
+      frame.onload = function () { setTimeout(resolve, 300); };
+      frame.srcdoc = srcdoc;
+    });
+  }
+  function nextFrames() { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(r, 100); }); }); }); }
+
+  async function checkSrcdoc(name, srcdoc) {
+    $('#preview-col').hidden = false;
+    $('#results-area').hidden = false;
+    await loadIntoFrame(srcdoc);
+    var doc = frame.contentDocument;
+    if (!doc) throw new Error('無法讀取預覽內容');
+    // 重排：320px 寬度
+    frame.style.width = '320px';
+    await nextFrames();
+    var reflow = { width: 320, scrollWidth: Math.max(doc.documentElement.scrollWidth, doc.body ? doc.body.scrollWidth : 0) };
+    frame.style.width = '1280px';
+    await nextFrames();
+    var report = AAAChecker.run(doc, { reflow: reflow });
+    report.url = name;
+    return report;
+  }
+
+  async function runPages(list) {
+    pages = [];
+    $('#results-area').hidden = false;
+    for (var i = 0; i < list.length; i++) {
+      status('正在檢測（' + (i + 1) + '/' + list.length + '）：' + list[i].name);
+      try {
+        var rep = await checkSrcdoc(list[i].name, list[i].srcdoc);
+        pages.push({ name: list[i].name, report: rep, srcdoc: list[i].srcdoc });
+        previewPage = pages.length - 1;
+      } catch (e) {
+        status('檢測 ' + list[i].name + ' 失敗：' + e.message);
+      }
+    }
+    status('檢測完成，共 ' + pages.length + ' 個頁面。');
+    showPages(pages.length - 1 >= 0 ? 0 : -1);
+  }
+
+  /* ---------- 輸入：貼上 ---------- */
+  $('#btn-paste').addEventListener('click', function () {
+    var html = $('#paste-html').value.trim();
+    if (!html) { status('請先貼上 HTML 原始碼。'); $('#paste-html').focus(); return; }
+    var base = $('#paste-base').value.trim();
+    if (base) {
+      var d = new DOMParser().parseFromString(html, 'text/html');
+      if (!d.querySelector('base')) {
+        var b = d.createElement('base'); b.href = base; d.head.insertBefore(b, d.head.firstChild);
+      }
+      html = '<!DOCTYPE html>' + d.documentElement.outerHTML;
+    }
+    runPages([{ name: base || '貼上的 HTML', srcdoc: html }]);
+  });
+
+  /* ---------- 輸入：資料夾或檔案 ---------- */
+  function readText(file) { return file.text ? file.text() : new Promise(function (r) { var fr = new FileReader(); fr.onload = function () { r(fr.result); }; fr.readAsText(file); }); }
+  function relPath(f) { return (f.webkitRelativePath || f.name).replace(/\\/g, '/'); }
+  function resolve(basePath, ref) {
+    if (!ref || /^(https?:|data:|blob:|\/\/|#|mailto:|tel:|javascript:)/i.test(ref)) return null;
+    ref = ref.split(/[?#]/)[0];
+    var parts = ref.charAt(0) === '/' ? [] : basePath.split('/').slice(0, -1);
+    var root = basePath.split('/')[0];
+    if (ref.charAt(0) === '/') parts = [root];
+    ref.split('/').forEach(function (p) {
+      if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p);
+    });
+    return parts.join('/');
+  }
+  async function buildSrcdoc(file, map) {
+    var path = relPath(file);
+    var html = await readText(file);
+    var d = new DOMParser().parseFromString(html, 'text/html');
+    var links = Array.prototype.slice.call(d.querySelectorAll('link[rel~=stylesheet][href]'));
+    for (var i = 0; i < links.length; i++) {
+      var p = resolve(path, links[i].getAttribute('href'));
+      if (p && map[p]) {
+        var css = await readText(map[p]);
+        css = css.replace(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g, function (m, u) {
+          var rp = resolve(p, u);
+          return rp && map[rp] ? 'url("' + URL.createObjectURL(map[rp]) + '")' : m;
+        });
+        var st = d.createElement('style');
+        st.setAttribute('data-from', links[i].getAttribute('href'));
+        st.textContent = css;
+        links[i].replaceWith(st);
+      }
+    }
+    d.querySelectorAll('img[src], source[src], video[poster], input[type=image][src]').forEach(function (el) {
+      var attr = el.hasAttribute('src') ? 'src' : 'poster';
+      var p = resolve(path, el.getAttribute(attr));
+      if (p && map[p]) { el.setAttribute('data-orig-' + attr, el.getAttribute(attr)); el.setAttribute(attr, URL.createObjectURL(map[p])); }
+    });
+    d.querySelectorAll('script').forEach(function (s) { s.remove(); }); // 預覽不執行 JS
+    return '<!DOCTYPE html>' + d.documentElement.outerHTML;
+  }
+  async function handleFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList);
+    var map = {};
+    files.forEach(function (f) { map[relPath(f)] = f; });
+    var htmls = files.filter(function (f) { return /\.html?$/i.test(f.name) && !/(^|\/)(node_modules|\.git|reports)\//.test(relPath(f)); });
+    if (!htmls.length) { status('沒有找到 HTML 檔。'); return; }
+    if (htmls.length > 50) { status('找到 ' + htmls.length + ' 個 HTML 檔，只檢測前 50 個。'); htmls = htmls.slice(0, 50); }
+    var list = [];
+    for (var i = 0; i < htmls.length; i++) list.push({ name: relPath(htmls[i]), srcdoc: await buildSrcdoc(htmls[i], map) });
+    runPages(list);
+  }
+  $('#file-folder').addEventListener('change', function (e) { if (e.target.files.length) handleFiles(e.target.files); });
+  $('#file-html').addEventListener('change', function (e) { if (e.target.files.length) handleFiles(e.target.files); });
+
+  /* ---------- 輸入：報告 JSON ---------- */
+  $('#file-report').addEventListener('change', async function (e) {
+    var files = Array.prototype.slice.call(e.target.files);
+    var loaded = [];
+    for (var i = 0; i < files.length; i++) {
+      try {
+        var rep = JSON.parse(await readText(files[i]));
+        if (!rep.results || !rep.criteria) throw new Error('格式不符');
+        loaded.push({ name: rep.title ? rep.title + '（' + rep.url + '）' : rep.url || files[i].name, report: rep });
+      } catch (err) { status('無法讀取 ' + files[i].name + '：' + err.message); }
+    }
+    if (!loaded.length) return;
+    pages = loaded;
+    $('#preview-col').hidden = true;
+    previewPage = -1;
+    if (loaded[0].report.level) $('#level').value = loaded[0].report.level;
+    status('已載入 ' + loaded.length + ' 份報告。');
+    showPages(0);
+  });
+
+  /* ---------- 主控台與書籤 ---------- */
+  function consoleCode() { return '(' + AAACheckerFactory.toString() + ')().runOnPage("' + level() + '");'; }
+  $('#btn-copy').addEventListener('click', function () {
+    var code = consoleCode();
+    var done = function () { $('#copy-status').textContent = '已複製（' + Math.round(code.length / 1024) + ' KB），請貼到要檢測網頁的主控台。'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, fallback); else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { $('#copy-status').textContent = '複製失敗，請手動複製。'; }
+      ta.remove();
+    }
+  });
+  function updateBookmarklet() { $('#bookmarklet').href = 'javascript:' + encodeURIComponent(consoleCode() + 'void 0'); }
+  $('#bookmarklet').addEventListener('click', function (e) { e.preventDefault(); $('#copy-status').textContent = '請把這個按鈕拖曳到書籤列，不要直接點選。'; });
+  updateBookmarklet();
+
+  /* ---------- 顯示結果 ---------- */
+  function showPages(index) {
+    var pick = $('#page-pick');
+    $('#page-pick-row').hidden = pages.length < 2;
+    pick.innerHTML = pages.map(function (p, i) {
+      var s = p.report.summary[level()];
+      return '<option value="' + i + '">' + esc(p.name) + '（未通過 ' + s.fail + '）</option>';
+    }).join('');
+    if (index < 0) return;
+    pick.value = index;
+    render(index);
+    $('#h-result').focus();
+  }
+  $('#page-pick').addEventListener('change', function () { render(+this.value); });
+  $('#level').addEventListener('change', function () { updateBookmarklet(); if (current >= 0) { showPages(current); } });
+  $('#f-type').addEventListener('change', function () { renderIssues(); });
+  $('#f-text').addEventListener('input', function () { renderIssues(); });
+
+  function render(index) {
+    current = index;
+    var rep = pages[index].report;
+    var lv = level();
+    var s = rep.summary[lv];
+    $('#result-meta').innerHTML = '頁面：<strong>' + esc(rep.title || '（無標題）') + '</strong><br><span class="sel">' + esc(rep.url) + '</span>檢測時間：' + esc(new Date(rep.date).toLocaleString('zh-TW'));
+    var v = $('#verdict');
+    if (s.fail) {
+      v.className = 'verdict fail';
+      v.textContent = '未符合 ' + lv + '：有 ' + s.fail + ' 項準則確定未通過。';
+    } else {
+      v.className = 'verdict ok';
+      v.textContent = '自動檢測沒有發現確定的錯誤。申請 ' + lv + ' 前，還要人工確認 ' + (s.warn + s.manual) + ' 項準則。';
+    }
+    $('#cards').innerHTML =
+      card('fail', s.fail, '未通過') + card('warn', s.warn, '需確認') +
+      card('pass', s.pass, '自動檢測通過') + card('manual', s.manual, '需人工檢查');
+    renderIssues();
+    renderTable();
+  }
+  function card(cls, n, label) { return '<div class="card ' + cls + '"><strong>' + n + '</strong>' + label + '</div>'; }
+
+  function filtered() {
+    var rep = pages[current].report;
+    var lv = level();
+    var type = $('#f-type').value;
+    var q = $('#f-text').value.trim().toLowerCase();
+    return rep.results.map(function (r, i) { r._i = i; return r; }).filter(function (r) {
+      if (RANK[r.level] > RANK[lv]) return false;
+      if (type !== 'all' && r.type !== type) return false;
+      if (q && (r.sc + ' ' + r.name + ' ' + r.msg + ' ' + r.selector).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+
+  function renderIssues() {
+    if (current < 0) return;
+    var list = filtered();
+    var groups = {}, order = [];
+    list.forEach(function (r) { if (!groups[r.sc]) { groups[r.sc] = []; order.push(r.sc); } groups[r.sc].push(r); });
+    if (!order.length) { $('#issues').innerHTML = '<p>沒有符合條件的項目。</p>'; return; }
+    var canHl = previewPage === current && pages[current].srcdoc;
+    $('#issues').innerHTML = order.map(function (sc) {
+      var rs = groups[sc];
+      var nf = rs.filter(function (r) { return r.type === 'fail'; }).length;
+      var t = nf ? 'fail' : 'warn';
+      return '<details class="sc"' + (nf ? ' open' : '') + '><summary><span class="badge ' + t + '">' + TYPE_TEXT[t] + '</span>' +
+        '<span class="t">' + sc + ' ' + esc(rs[0].name) + '</span><span class="badge lvl">' + rs[0].level + '</span>' +
+        '<span>' + rs.length + ' 處</span></summary><ol>' +
+        rs.map(function (r) {
+          var sw = r.fg ? ' <span class="swatch" style="background:' + r.fg + '" aria-hidden="true"></span> 文字 <span class="swatch" style="background:' + r.bg + '" aria-hidden="true"></span> 背景' : '';
+          return '<li><span class="badge ' + r.type + '">' + TYPE_TEXT[r.type] + '</span> ' + esc(r.msg) + sw +
+            (r.selector ? '<code class="sel">' + esc(r.selector) + '</code>' : '') +
+            (r.snippet ? '<code class="snip">' + esc(r.snippet) + '</code>' : '') +
+            (canHl && r.selector ? '<button type="button" data-hl="' + r._i + '" style="margin-top:4px">在預覽中標示</button>' : '') +
+            '</li>';
+        }).join('') + '</ol></details>';
+    }).join('');
+  }
+
+  $('#issues').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-hl]');
+    if (!b) return;
+    var r = pages[current].report.results[+b.getAttribute('data-hl')];
+    var doc = frame.contentDocument;
+    var el = r.el && r.el.ownerDocument === doc ? r.el : (doc && r.selector ? doc.querySelector(r.selector) : null);
+    if (!el) { status('在預覽中找不到這個元素。'); return; }
+    highlightIn(doc, el);
+    status('已在預覽中標示：' + r.selector);
+  });
+  function highlightIn(doc, el) {
+    var old = doc.querySelector('[data-aaa-hl]');
+    if (old) { old.style.outline = old.getAttribute('data-aaa-hl'); old.removeAttribute('data-aaa-hl'); }
+    el.setAttribute('data-aaa-hl', el.style.outline || '');
+    el.style.outline = '5px solid #e00';
+    el.scrollIntoView({ block: 'center' });
+  }
+
+  function fitPreview() {
+    var box = $('#preview-box');
+    var scale = Math.min(1, box.clientWidth / 1280);
+    frame.style.transform = 'scale(' + scale + ')';
+    frame.style.height = Math.round(box.clientHeight / scale) + 'px';
+  }
+  window.addEventListener('resize', fitPreview);
+  new MutationObserver(fitPreview).observe($('#preview-col'), { attributes: true });
+  setTimeout(fitPreview, 0);
+
+  function renderTable() {
+    var rep = pages[current].report;
+    var lv = level();
+    $('#crit-table tbody').innerHTML = rep.criteria.filter(function (c) { return RANK[c.level] <= RANK[lv]; }).map(function (c) {
+      return '<tr><td>' + c.sc + '</td><td>' + esc(c.name) + '</td><td>' + c.level + '</td><td>' + MODE_TEXT[c.mode] + '</td><td><span class="badge ' + c.status + '">' + STATUS_TEXT[c.status] + '</span>' +
+        (c.fails ? '（' + c.fails + ' 處）' : c.warns ? '（' + c.warns + ' 處）' : '') + '</td></tr>';
+    }).join('');
+  }
+
+  $('#btn-expand').addEventListener('click', function () { document.querySelectorAll('#issues details').forEach(function (d) { d.open = true; }); });
+  $('#btn-collapse').addEventListener('click', function () { document.querySelectorAll('#issues details').forEach(function (d) { d.open = false; }); });
+
+  function download(name, text, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  $('#btn-csv').addEventListener('click', function () {
+    var rows = [['頁面', '準則', '名稱', '等級', '結果', '說明', '元素位置', '原始碼']];
+    pages.forEach(function (p) {
+      p.report.results.filter(function (r) { return RANK[r.level] <= RANK[level()]; }).forEach(function (r) {
+        rows.push([p.name, r.sc, r.name, r.level, TYPE_TEXT[r.type], r.msg, r.selector, r.snippet]);
+      });
+    });
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    download('無障礙檢測-' + level() + '.csv', csv, 'text/csv;charset=utf-8');
+  });
+  $('#btn-json').addEventListener('click', function () {
+    var rep = pages[current].report;
+    download('無障礙檢測報告.json', JSON.stringify(rep, function (k, v) { return k === '_i' ? undefined : v; }, 2), 'application/json');
+  });
+})();
+</script>
+</body>
+</html>
