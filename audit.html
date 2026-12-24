@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每月公告無障礙抽查</title>
+<style>
+  :root {
+    --text: #111; --muted: #333; --bg: #fff; --panel: #f4f6f8; --line: #6b7280;
+    --primary: #0b3d91;
+    --fail: #9b0000; --fail-bg: #fdecec;
+    --warn: #5c3800; --warn-bg: #fff4dc;
+    --pass: #0a5020; --pass-bg: #e6f4ea;
+    --manual: #2b2b5c; --manual-bg: #ececf8;
+    --focus: #ffbf00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; color: var(--text); background: var(--bg); line-height: 1.6; }
+  a { color: var(--primary); text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
+  .skip { position: absolute; left: -9999px; top: 0; background: var(--text); color: #fff; padding: 12px 16px; z-index: 10; }
+  .skip:focus { left: 8px; top: 8px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  header.site { background: var(--primary); color: #fff; padding: 16px 24px; }
+  header.site h1 { margin: 0; font-size: 1.5rem; line-height: 1.5; }
+  header.site p { margin: 4px 0 0; max-width: 40em; }
+  nav.crumb { padding: 0 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  nav.crumb ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+  nav.crumb a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  main { padding: 16px 24px 48px; max-width: 1400px; margin: 0 auto; }
+  h2 { font-size: 1.3rem; margin: 32px 0 8px; line-height: 1.5; }
+  h3 { font-size: 1.1rem; margin: 16px 0 8px; line-height: 1.5; }
+  p, li { max-width: 40em; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .grid > * { min-width: 0; }
+  label, .label { font-weight: 600; display: inline-block; margin-bottom: 4px; }
+  input[type=url], input[type=text], input[type=month], input[type=number], select, textarea { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); }
+  textarea { min-height: 44px; resize: vertical; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .choice { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; margin: 0; cursor: pointer; }
+  .choice input[type=radio] { width: 22px; height: 22px; margin: 0; }
+  .choice input[type=number] { width: 5em; }
+  .hint { color: var(--muted); font-size: .95rem; margin: 4px 0 0; }
+  button, .btn { font: inherit; min-height: 44px; min-width: 44px; padding: 8px 16px; border-radius: 6px; border: 2px solid var(--primary); background: #fff; color: var(--primary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; gap: 6px; }
+  button.primary { background: var(--primary); color: #fff; }
+  button.danger { border-color: var(--fail); color: var(--fail); }
+  button:disabled { border-color: var(--line); color: var(--muted); background: #eee; cursor: not-allowed; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  details.adv > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+  progress { width: 100%; height: 24px; }
+  pre.log { background: #111; color: #fff; padding: 12px; border-radius: 6px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: .9rem; line-height: 1.5; margin: 8px 0 0; }
+  .status-line { font-weight: 700; margin: 8px 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
+  .card { border-radius: 8px; padding: 12px 16px; border: 2px solid; }
+  .card strong { display: block; font-size: 2rem; line-height: 1.5; }
+  .card.fail { color: var(--fail); background: var(--fail-bg); }
+  .card.warn { color: var(--warn); background: var(--warn-bg); }
+  .card.pass { color: var(--pass); background: var(--pass-bg); }
+  .card.manual { color: var(--manual); background: var(--manual-bg); }
+  .badge { display: inline-block; font-size: .85rem; font-weight: 700; padding: 0 8px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+  .badge.fail { color: var(--fail); background: var(--fail-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  .badge.pass { color: var(--pass); background: var(--pass-bg); }
+  .badge.manual { color: var(--manual); background: var(--manual-bg); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; position: relative; }
+  td a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  td details summary { min-width: 44px; padding-right: 8px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+  thead th { background: var(--panel); position: sticky; top: 0; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  td ul { margin: 0; padding-left: 20px; }
+  td li { max-width: none; }
+  td details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .issue-list { min-width: 260px; }
+  .note-cell { min-width: 220px; }
+  .note-cell select { margin-bottom: 6px; }
+  .saved { color: var(--pass); font-size: .9rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+  .filters > div { min-width: 200px; }
+  [hidden] { display: none !important; }
+  footer { border-top: 1px solid var(--line); padding: 16px 24px; color: var(--muted); }
+  @media (max-width: 480px) { main { padding: 12px; } .panel { padding: 12px; } header.site, nav.crumb { padding-left: 12px; padding-right: 12px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="site">
+  <h1>每月公告無障礙抽查</h1>
+  <p>輸入學校網址並選擇月份，工具會自動找出各科室在該月發布的公告，逐一檢測並整理成抽查總表。</p>
+</header>
+<nav class="crumb" aria-label="網站導覽">
+  <ol>
+    <li><a href="/" aria-current="page">每月抽查</a></li>
+    <li><a href="/index.html">單頁檢測工具</a></li>
+    <li><a href="/README.md">使用說明</a></li>
+  </ol>
+</nav>
+
+<main id="main" tabindex="-1">
+  <h2 id="h-new">1. 新增抽查</h2>
+  <form id="form" class="panel" novalidate>
+    <div class="grid">
+      <div>
+        <label for="site">學校網址</label>
+        <input type="url" id="site" required autocomplete="url" aria-describedby="site-hint">
+        <p class="hint" id="site-hint">貼上學校首頁的網址，例如 https://www.ck.tp.edu.tw/nss/p/index</p>
+      </div>
+      <div>
+        <label for="month">抽查月份</label>
+        <input type="month" id="month" required aria-describedby="month-hint">
+        <p class="hint" id="month-hint">只抽查這個月份發布的公告。</p>
+      </div>
+      <div>
+        <label for="level">目標等級</label>
+        <select id="level" aria-describedby="level-hint">
+          <option value="AA" selected>AA</option>
+          <option value="A">A</option>
+          <option value="AAA">AAA</option>
+        </select>
+        <p class="hint" id="level-hint">請選擇網站取得的無障礙標章等級。</p>
+      </div>
+      <fieldset>
+        <legend>抽查方式</legend>
+        <label class="choice"><input type="radio" name="mode" value="all" checked> 該月全部公告</label>
+        <label class="choice"><input type="radio" name="mode" value="sample"> 每個科室隨機抽
+          <input type="number" id="per" min="1" max="50" value="3" aria-label="每個科室抽幾則"> 則</label>
+      </fieldset>
+    </div>
+    <details class="adv">
+      <summary>進階設定</summary>
+      <div class="grid">
+        <div>
+          <label for="scope">只檢查網頁中的這個區塊</label>
+          <input type="text" id="scope" value="#noticeview_to_print" aria-describedby="scope-hint" spellcheck="false">
+          <p class="hint" id="scope-hint">預設只檢查公告內文，排除每一頁都相同的網站版型。清空的話會檢查整個網頁。</p>
+        </div>
+      </div>
+    </details>
+    <div class="toolbar">
+      <button type="submit" class="primary" id="btn-start">開始抽查</button>
+    </div>
+    <p id="form-error" role="alert" class="status-line" style="color:var(--fail)"></p>
+  </form>
+
+  <section id="progress" aria-labelledby="h-progress" hidden>
+    <h2 id="h-progress">抽查進行中</h2>
+    <div class="panel">
+      <p class="status-line" id="progress-text" role="status" aria-live="polite"></p>
+      <progress id="progress-bar" max="100" value="0" aria-labelledby="progress-text"></progress>
+      <div class="toolbar"><button type="button" class="danger" id="btn-cancel">取消抽查</button></div>
+      <details>
+        <summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">顯示執行紀錄</summary>
+        <pre class="log" id="log" role="log" tabindex="0" aria-label="執行紀錄"></pre>
+      </details>
+    </div>
+  </section>
+
+  <section id="result" aria-labelledby="h-result" hidden>
+    <h2 id="h-result" tabindex="-1">抽查結果</h2>
+    <p id="result-info"></p>
+    <div class="cards" id="cards"></div>
+    <div class="toolbar">
+      <a class="btn" id="btn-csv" href="#">下載抽查總表（Excel 可開啟）</a>
+    </div>
+
+    <div id="tpl-box" class="panel" hidden style="margin-top:16px">
+      <h3 style="margin-top:0">網站平台版型的問題（非科室責任）</h3>
+      <p>以下問題出在網站平台自動產生的部分（例如相關連結、附件清單），不是科室編寫的內文，應由網站平台廠商修正。</p>
+      <ul id="tpl-list"></ul>
+    </div>
+
+    <h3 id="h-units">各科室統計</h3>
+    <div class="table-wrap">
+      <table aria-labelledby="h-units">
+        <thead><tr><th scope="col">科室</th><th scope="col" class="num">抽查則數</th><th scope="col" class="num">內文未符合</th><th scope="col" class="num">有附件</th><th scope="col">主要問題</th></tr></thead>
+        <tbody id="unit-body"></tbody>
+      </table>
+    </div>
+
+    <h3 id="h-pages">各則公告</h3>
+    <p class="hint">「人工判定」與「備註」會自動儲存，並一起匯出到抽查總表。附件（PDF、Word 等）無法自動檢測，請人工確認能否被螢幕閱讀器讀取。</p>
+    <div class="filters">
+      <div>
+        <label for="f-unit">科室</label>
+        <select id="f-unit"><option value="">全部科室</option></select>
+      </div>
+      <div>
+        <label for="f-status">顯示</label>
+        <select id="f-status">
+          <option value="">全部公告</option>
+          <option value="fail">只看內文未符合</option>
+          <option value="attach">只看有附件</option>
+          <option value="todo">只看尚未人工判定</option>
+        </select>
+      </div>
+    </div>
+    <p id="count-line" role="status"></p>
+    <div class="table-wrap">
+      <table aria-labelledby="h-pages">
+        <thead><tr><th scope="col">科室</th><th scope="col">公告</th><th scope="col">自動檢測</th><th scope="col">附件</th><th scope="col">人工判定與備註</th></tr></thead>
+        <tbody id="page-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <h2 id="h-history">2. 抽查紀錄</h2>
+  <div class="table-wrap">
+    <table aria-labelledby="h-history">
+      <thead><tr><th scope="col">月份</th><th scope="col">網站</th><th scope="col">方式</th><th scope="col" class="num">公告數</th><th scope="col" class="num">內文未符合</th><th scope="col">狀態</th><th scope="col">抽查時間</th><th scope="col">操作</th></tr></thead>
+      <tbody id="history-body"><tr><td colspan="8">載入中…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<footer>
+  <p>自動檢測只能涵蓋部分準則，抽查結論仍需由抽查人員人工判定。抽查紀錄存放在工具資料夾的 reports 資料夾中。</p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api(path, opts) {
+    return fetch(path, opts).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+    });
+  }
+  var STATUS = { running: '進行中', done: '完成', error: '發生錯誤', cancelled: '已取消', empty: '該月沒有公告' };
+  var MODE = function (i) { return i.mode === 'sample' ? '每科室抽 ' + i.per + ' 則' : '全部公告'; };
+
+  /* ---------- 表單預設值 ---------- */
+  var now = new Date();
+  $('#month').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  $('#site').value = localStorage.getItem('aaa-site') || 'https://www.ck.tp.edu.tw/nss/p/index';
+
+  $('#form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('#form-error'); err.textContent = '';
+    var site = $('#site').value.trim();
+    if (!/^https?:\/\//i.test(site)) { err.textContent = '請輸入以 https:// 開頭的學校網址。'; $('#site').focus(); return; }
+    if (!$('#month').value) { err.textContent = '請選擇抽查月份。'; $('#month').focus(); return; }
+    localStorage.setItem('aaa-site', site);
+    var body = {
+      site: site, month: $('#month').value, level: $('#level').value,
+      mode: document.querySelector('input[name=mode]:checked').value, per: +$('#per').value || 3,
+      scope: $('#scope').value.trim()
+    };
+    $('#btn-start').disabled = true;
+    api('/api/job', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function () { logLen = 0; $('#log').textContent = ''; $('#result').hidden = true; poll(true); })
+      .catch(function (e) { err.textContent = e.message; $('#btn-start').disabled = false; });
+  });
+  $('#per').addEventListener('focus', function () { document.querySelector('input[name=mode][value=sample]').checked = true; });
+
+  /* ---------- 進度 ---------- */
+  var logLen = 0, timer = null;
+  function poll(first) {
+    clearTimeout(timer);
+    api('/api/job?since=' + logLen).then(function (r) {
+      var j = r.job;
+      if (!j) { $('#progress').hidden = true; $('#btn-start').disabled = false; return; }
+      if (j.log.length) {
+        var pre = $('#log');
+        var atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+        pre.textContent += j.log.join('\n') + '\n';
+        if (atBottom) pre.scrollTop = pre.scrollHeight;
+        logLen = j.logLength;
+      }
+      if (j.status === 'running') {
+        $('#progress').hidden = false;
+        $('#btn-start').disabled = true;
+        var pct = j.step === '抽樣' ? 5 : 5 + (j.total ? Math.round(95 * j.finished / j.total) : 0);
+        $('#progress-bar').value = pct;
+        $('#progress-text').textContent = j.step === '抽樣'
+          ? '正在找出 ' + j.info.month + ' 的公告…'
+          : '正在檢測公告：已完成 ' + j.finished + ' / ' + j.total + ' 則（' + pct + '%）';
+        if (first) $('#h-progress').scrollIntoView({ block: 'start' });
+        timer = setTimeout(poll, 1500);
+      } else {
+        $('#btn-start').disabled = false;
+        if (!$('#progress').hidden) {
+          $('#progress-text').textContent = j.status === 'done' ? '抽查完成。' : (STATUS[j.status] || j.status) + (j.message ? '：' + j.message : '');
+          $('#progress-bar').value = j.status === 'done' ? 100 : $('#progress-bar').value;
+          if (j.status === 'done') { $('#progress').hidden = true; openAudit(j.name, true); }
+        }
+        loadHistory();
+      }
+    }).catch(function () { timer = setTimeout(poll, 3000); });
+  }
+  $('#btn-cancel').addEventListener('click', function () {
+    if (!confirm('確定要取消這次抽查嗎？已檢測的結果會保留。')) return;
+    api('/api/job/cancel', { method: 'POST' }).then(function () { poll(); });
+  });
+
+  /* ---------- 抽查紀錄 ---------- */
+  function loadHistory() {
+    api('/api/audits').then(function (r) {
+      var tb = $('#history-body');
+      if (!r.audits.length) { tb.innerHTML = '<tr><td colspan="8">還沒有抽查紀錄。</td></tr>'; return; }
+      tb.innerHTML = r.audits.map(function (a) {
+        var i = a.info, host = '';
+        try { host = new URL(i.site).hostname; } catch (e) { host = i.site; }
+        var label = i.month + ' ' + host;
+        return '<tr><td>' + esc(i.month) + '</td><td>' + esc(host) + '</td><td>' + esc(MODE(i)) + '</td>' +
+          '<td class="num">' + a.pages + '</td><td class="num">' + a.bad + '</td>' +
+          '<td>' + esc(STATUS[i.status] || i.status) + '</td><td>' + esc(new Date(i.createdAt).toLocaleString('zh-TW')) + '</td>' +
+          '<td><div class="toolbar" style="margin:0"><button type="button" data-open="' + esc(a.name) + '">檢視<span class="sr-only">' + esc(label) + ' 的抽查結果</span></button>' +
+          '<button type="button" class="danger" data-del="' + esc(a.name) + '">刪除<span class="sr-only">' + esc(label) + ' 的抽查紀錄</span></button></div></td></tr>';
+      }).join('');
+    });
+  }
+  $('#history-body').addEventListener('click', function (e) {
+    var o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+    if (o) openAudit(o.getAttribute('data-open'), true);
+    if (d && confirm('確定要刪除這次抽查紀錄嗎？刪除後無法復原。')) {
+      api('/api/audits/' + encodeURIComponent(d.getAttribute('data-del')), { method: 'DELETE' }).then(loadHistory).catch(function (err) { alert(err.message); });
+    }
+  });
+
+  /* ---------- 抽查結果 ---------- */
+  var audit = null;
+  function openAudit(name, focus) {
+    api('/api/audits/' + encodeURIComponent(name)).then(function (a) {
+      audit = a;
+      history.replaceState(null, '', '#audit=' + encodeURIComponent(name));
+      renderAudit();
+      $('#result').hidden = false;
+      if (focus) $('#h-result').focus();
+    }).catch(function (e) { alert(e.message); });
+  }
+
+  function renderAudit() {
+    var a = audit, i = a.info, rows = a.rows;
+    rows.forEach(function (r) {
+      r.cFails = r.fails.filter(function (f) { return f.origin !== 'template'; });
+      r.tFails = r.fails.filter(function (f) { return f.origin === 'template'; });
+    });
+    var found = rows.filter(function (r) { return r.found; });
+    var bad = found.filter(function (r) { return r.cFails.length; });
+    var tpl = {};
+    found.forEach(function (r) { r.tFails.forEach(function (f) { var k = f.sc + ' ' + f.name + '（' + f.level + '）'; (tpl[k] = tpl[k] || { n: 0, msg: f.msg }).n++; }); });
+    var attach = rows.filter(function (r) { return r.attachments.length; });
+    var judged = rows.filter(function (r) { return r.note && r.note.verdict; });
+    $('#h-result').textContent = '抽查結果：' + i.month;
+    $('#result-info').innerHTML = '網站：<a href="' + esc(i.site) + '" target="_blank" rel="noopener">' + esc(i.site) + '<span class="sr-only">（另開新視窗）</span></a><br>' +
+      '抽查方式：' + esc(MODE(i)) + '　目標等級：' + esc(i.level) + '　檢查範圍：' + esc(i.scope ? '公告內文（' + i.scope + '）' : '整個網頁') + '<br>' +
+      '抽查時間：' + esc(new Date(i.createdAt).toLocaleString('zh-TW')) + (i.status !== 'done' ? '　狀態：' + esc(STATUS[i.status] || i.status) : '') +
+      (a.planned && a.planned > rows.length ? '<br><strong>注意：清單共 ' + a.planned + ' 則，只完成 ' + rows.length + ' 則。</strong>' : '');
+    $('#cards').innerHTML =
+      card('manual', rows.length, '抽查公告') + card('fail', bad.length, '內文自動檢測未符合') +
+      card('pass', found.length - bad.length, '內文未發現錯誤') + card('warn', attach.length, '有附件需人工確認') +
+      card('manual', judged.length + ' / ' + rows.length, '已人工判定');
+    var tk = Object.keys(tpl);
+    $('#tpl-box').hidden = !tk.length;
+    $('#tpl-list').innerHTML = tk.map(function (k) { return '<li><strong>' + esc(k) + '</strong>：出現在 ' + tpl[k].n + ' 則公告。<br><span class="hint">' + esc(tpl[k].msg) + '</span></li>'; }).join('');
+    $('#btn-csv').href = '/api/audits/' + encodeURIComponent(a.name) + '/csv';
+
+    // 各科室
+    var units = {};
+    rows.forEach(function (r) {
+      var u = units[r.unit] = units[r.unit] || { n: 0, bad: 0, att: 0, issues: {} };
+      u.n++; if (r.found && r.cFails.length) u.bad++; if (r.attachments.length) u.att++;
+      r.cFails.forEach(function (f) { var k = f.sc + ' ' + f.name; u.issues[k] = (u.issues[k] || 0) + 1; });
+    });
+    var names = Object.keys(units).sort(function (x, y) { return units[y].bad - units[x].bad || units[y].n - units[x].n; });
+    $('#unit-body').innerHTML = names.map(function (n) {
+      var u = units[n];
+      var top = Object.keys(u.issues).sort(function (x, y) { return u.issues[y] - u.issues[x]; }).slice(0, 3)
+        .map(function (k) { return esc(k) + '（' + u.issues[k] + ' 則）'; }).join('、') || '—';
+      return '<tr><th scope="row">' + esc(n || '（未標示）') + '</th><td class="num">' + u.n + '</td><td class="num">' + (u.bad ? '<span class="badge fail">' + u.bad + '</span>' : '0') + '</td><td class="num">' + u.att + '</td><td>' + top + '</td></tr>';
+    }).join('');
+
+    var sel = $('#f-unit'), cur = sel.value;
+    sel.innerHTML = '<option value="">全部科室</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    if (names.indexOf(cur) >= 0) sel.value = cur;
+    renderPages();
+  }
+  function card(cls, n, label) { return '<div class="card ' + cls + '"><strong>' + n + '</strong>' + label + '</div>'; }
+
+  function renderPages() {
+    var unit = $('#f-unit').value, st = $('#f-status').value;
+    var rows = audit.rows.filter(function (r) {
+      if (unit && r.unit !== unit) return false;
+      if (st === 'fail' && !(r.found && r.cFails.length)) return false;
+      if (st === 'attach' && !r.attachments.length) return false;
+      if (st === 'todo' && r.note && r.note.verdict) return false;
+      return true;
+    });
+    $('#count-line').textContent = '共 ' + rows.length + ' 則公告。';
+    var base = '/reports/' + encodeURIComponent(audit.name) + '/';
+    $('#page-body').innerHTML = rows.map(function (r) {
+      var auto;
+      if (!r.found) auto = '<span class="badge manual">找不到內文</span><p class="hint">公告可能已下架。</p>';
+      else if (r.cFails.length) auto = '<span class="badge fail">內文未符合 ' + esc(audit.info.level) + '</span><ul class="issue-list">' +
+        r.cFails.map(function (f) { return '<li>' + esc(f.sc + ' ' + f.name) + '（' + f.level + '）' + (f.n > 1 ? ' ×' + f.n : '') + '<br><span class="hint">' + esc(f.msg) + '</span></li>'; }).join('') + '</ul>';
+      else auto = '<span class="badge pass">內文未發現錯誤</span>';
+      if (r.found && r.tFails.length) auto += '<p class="hint" style="margin:4px 0 0">另有平台版型問題 ' + r.tFails.length + ' 項（非科室責任，見上方說明）</p>';
+      if (r.found && r.warns.length) auto += '<details><summary>需人工確認 ' + r.warns.length + ' 項</summary><ul class="issue-list">' +
+        r.warns.map(function (w) { return '<li>' + esc(w.sc + ' ' + w.name) + (w.n > 1 ? ' ×' + w.n : '') + (w.origin === 'template' ? '〔平台版型〕' : '') + '<br><span class="hint">' + esc(w.msg) + '</span></li>'; }).join('') + '</ul></details>';
+      auto += '<p style="margin:4px 0 0"><a href="/index.html?report=' + encodeURIComponent(base + r.file) + '" target="_blank" rel="noopener">詳細報告<span class="sr-only">：' + esc(r.title) + '（另開新視窗）</span></a></p>';
+      var att = r.attachments.length
+        ? '<details><summary>' + r.attachments.length + ' 個附件</summary><ul>' + r.attachments.map(function (x) {
+            return '<li><a href="' + esc(x.href) + '" target="_blank" rel="noopener">[' + esc(x.type.toUpperCase()) + '] ' + esc(x.name) + '<span class="sr-only">（另開新視窗）</span></a></li>'; }).join('') + '</ul></details>'
+        : '—';
+      var n = r.note || {};
+      var id = 'n-' + r.file.replace(/\W/g, '');
+      return '<tr><td>' + esc(r.unit) + '</td>' +
+        '<td><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + '<span class="sr-only">（另開新視窗）</span></a><br><span class="hint">' + esc(r.date) + '</span></td>' +
+        '<td>' + auto + '</td><td>' + att + '</td>' +
+        '<td class="note-cell"><label class="sr-only" for="' + id + '-v">人工判定：' + esc(r.title) + '</label>' +
+        '<select id="' + id + '-v" data-file="' + esc(r.file) + '" data-k="verdict">' +
+        ['', '符合', '不符合', '需改善'].map(function (v) { return '<option value="' + v + '"' + (n.verdict === v ? ' selected' : '') + '>' + (v || '尚未判定') + '</option>'; }).join('') +
+        '</select><label class="sr-only" for="' + id + '-t">備註：' + esc(r.title) + '</label>' +
+        '<textarea id="' + id + '-t" rows="2" data-file="' + esc(r.file) + '" data-k="text" placeholder="備註（選填）">' + esc(n.text || '') + '</textarea>' +
+        '<span class="saved" aria-live="polite"></span></td></tr>';
+    }).join('') || '<tr><td colspan="5">沒有符合條件的公告。</td></tr>';
+  }
+  $('#f-unit').addEventListener('change', renderPages);
+  $('#f-status').addEventListener('change', renderPages);
+
+  function saveNote(el) {
+    var cell = el.closest('td');
+    var file = el.getAttribute('data-file');
+    var verdict = cell.querySelector('select').value, text = cell.querySelector('textarea').value;
+    var row = audit.rows.filter(function (r) { return r.file === file; })[0];
+    row.note = { verdict: verdict, text: text };
+    api('/api/audits/' + encodeURIComponent(audit.name) + '/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: file, verdict: verdict, text: text }) })
+      .then(function () { cell.querySelector('.saved').textContent = '已儲存'; setTimeout(function () { cell.querySelector('.saved').textContent = ''; }, 2500); updateJudged(); })
+      .catch(function (e) { cell.querySelector('.saved').textContent = '儲存失敗：' + e.message; });
+  }
+  function updateJudged() {
+    var judged = audit.rows.filter(function (r) { return r.note && r.note.verdict; }).length;
+    var cards = document.querySelectorAll('#cards .card strong');
+    if (cards[4]) cards[4].textContent = judged + ' / ' + audit.rows.length;
+  }
+  $('#page-body').addEventListener('change', function (e) { if (e.target.matches('[data-k]')) saveNote(e.target); });
+
+  /* ---------- 開始 ---------- */
+  loadHistory();
+  poll();
+  var m = location.hash.match(/^#audit=(.+)$/);
+  if (m) openAudit(decodeURIComponent(m[1]), false);
+})();
+</script>
+</body>
+</html>

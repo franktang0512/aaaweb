@@ -420,9 +420,12 @@
       try {
         var rep = JSON.parse(await readText(files[i]));
         if (!rep.results || !rep.criteria) throw new Error('格式不符');
-        loaded.push({ name: rep.title ? rep.title + '（' + rep.url + '）' : rep.url || files[i].name, report: rep });
+        loaded.push({ name: reportName(rep, files[i].name), report: rep });
       } catch (err) { status('無法讀取 ' + files[i].name + '：' + err.message); }
     }
+    showLoaded(loaded);
+  });
+  function showLoaded(loaded) {
     if (!loaded.length) return;
     pages = loaded;
     $('#preview-col').hidden = true;
@@ -430,7 +433,22 @@
     if (loaded[0].report.level) $('#level').value = loaded[0].report.level;
     status('已載入 ' + loaded.length + ' 份報告。');
     showPages(0);
-  });
+  }
+  function reportName(rep, fallback) {
+    var m = rep.meta || {};
+    if (m['科室'] || m['標題']) return [m['科室'], m['標題']].filter(Boolean).join('｜');
+    return rep.title ? rep.title + '（' + rep.url + '）' : rep.url || fallback;
+  }
+
+  // 用網址參數開啟報告：index.html?report=reports/xxx.json（需透過本機抽查工具開啟）
+  var params = new URLSearchParams(location.search);
+  var reportUrls = params.getAll('report');
+  if (reportUrls.length && /^https?:$/.test(location.protocol)) {
+    status('正在載入報告…');
+    Promise.all(reportUrls.map(function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }))
+      .then(function (list) { showLoaded(list.map(function (rep, i) { return { name: reportName(rep, reportUrls[i]), report: rep }; })); })
+      .catch(function (e) { status('無法載入報告：' + e.message); });
+  }
 
   /* ---------- 主控台與書籤 ---------- */
   function consoleCode() { return '(' + AAACheckerFactory.toString() + ')().runOnPage("' + level() + '");'; }

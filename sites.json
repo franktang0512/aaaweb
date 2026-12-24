@@ -1,0 +1,18 @@
+{
+  "www.ck.tp.edu.tw": [
+    {
+      "origin": "https://www.ck.tp.edu.tw",
+      "api": "https://www.ck.tp.edu.tw/nss/site/main/storage/5abf2d62aa93092cee58ceb4/KG5mY0d9355/find",
+      "siteId": "5abf2d62aa93092cee58ceb4",
+      "sid": "KG5mY0d9355",
+      "classId": "hhyrNQJ0110"
+    },
+    {
+      "origin": "https://www.ck.tp.edu.tw",
+      "api": "https://www.ck.tp.edu.tw/nss/site/main/storage/5abf2d62aa93092cee58ceb4/IXZld9j7619/find",
+      "siteId": "5abf2d62aa93092cee58ceb4",
+      "sid": "IXZld9j7619",
+      "classId": "kpenVCJ9015"
+    }
+  ]
+}

@@ -293,15 +293,19 @@ function AAACheckerFactory() {
         selector: el ? cssPath(el) : '', snippet: el ? snippet(el) : ''
       };
       if (extra) for (var k in extra) r[k] = extra[k];
+      if (options.content) r.origin = el && el.closest && el.closest(options.content) ? 'content' : 'template';
       Object.defineProperty(r, 'el', { value: el || null, enumerable: false });
       results.push(r);
     }
-    function all(sel) { return Array.prototype.slice.call(doc.querySelectorAll(sel)); }
-
     var body = doc.body;
-    if (!body) return finish();
+    var scoped = !!options.scope;
+    var root = scoped ? doc.querySelector(options.scope) : body;
+    function all(sel) { return root ? Array.prototype.slice.call(root.querySelectorAll(sel)) : []; }
+    var attachments = [];
+    if (!body || !root) return finish();
 
-    /* === 文件層級 === */
+    /* === 文件層級（只檢查部分區塊時略過） === */
+    if (!scoped) {
     mark('2.4.2');
     var title = norm(doc.title);
     if (!title) add('2.4.2', 'fail', '網頁缺少 <title>，或標題是空的。', null);
@@ -313,14 +317,14 @@ function AAACheckerFactory() {
     else if (!/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(lang)) add('3.1.1', 'fail', 'lang 屬性值「' + lang + '」不是有效的語言代碼。', doc.documentElement);
 
     mark('3.1.2');
-    all('body [lang]').forEach(function (el) {
+    all('[lang]').forEach(function (el) {
       var l = el.getAttribute('lang');
       if (l && !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(l)) add('3.1.2', 'fail', '局部語言 lang="' + l + '" 不是有效的語言代碼。', el);
     });
 
     // meta viewport
     mark('1.4.4');
-    all('meta[name=viewport]').forEach(function (m) {
+    Array.prototype.slice.call(doc.querySelectorAll('meta[name=viewport]')).forEach(function (m) {
       var c = (m.getAttribute('content') || '').toLowerCase().replace(/\s/g, '');
       var max = c.match(/maximum-scale=([\d.]+)/);
       if (/user-scalable=(no|0)/.test(c) || (max && parseFloat(max[1]) < 2)) add('1.4.4', 'fail', 'meta viewport 禁止或限制使用者縮放（' + c + '）。', m);
@@ -328,7 +332,7 @@ function AAACheckerFactory() {
 
     // meta refresh
     mark('2.2.1'); mark('3.2.5'); mark('2.2.3');
-    all('meta[http-equiv]').forEach(function (m) {
+    Array.prototype.slice.call(doc.querySelectorAll('meta[http-equiv]')).forEach(function (m) {
       if ((m.getAttribute('http-equiv') || '').toLowerCase() !== 'refresh') return;
       var c = m.getAttribute('content') || '';
       var sec = parseFloat(c);
@@ -338,6 +342,7 @@ function AAACheckerFactory() {
       }
       add('3.2.5', 'fail', '使用 meta refresh 自動更新或轉址，不是由使用者主動觸發的變更。', m);
     });
+    } // end !scoped
 
     // marquee / blink
     mark('2.2.2'); mark('2.3.2');
@@ -542,9 +547,10 @@ function AAACheckerFactory() {
       var t = parseInt(el.getAttribute('tabindex'), 10);
       if (t > 0) add('2.4.3', 'warn', 'tabindex="' + t + '" 大於 0 會打亂自然的焦點順序。', el);
     });
-    checkFocusStyles(doc, add);
+    if (!scoped) checkFocusStyles(doc, add);
 
     /* === 略過區塊、地標 === */
+    if (!scoped) {
     mark('2.4.1');
     var hasMain = doc.querySelector('main, [role=main]');
     var firstLinks = all('a[href]').slice(0, 5);
@@ -556,13 +562,14 @@ function AAACheckerFactory() {
     }
     if (!skip && !accesskey) add('2.4.1', 'fail', '頁面開頭沒有「跳到主要內容」的連結，也沒有導盲磚（accesskey）。', null);
     if (!hasMain) add('1.3.1', 'warn', '頁面沒有 <main> 地標，螢幕閱讀器使用者無法快速跳到主要內容。', null);
+    } // end !scoped
 
     /* === 標題結構 === */
     mark('2.4.6'); mark('2.4.10');
     var headings = all('h1, h2, h3, h4, h5, h6, [role=heading]').filter(function (h) { return !isAriaHidden(h); });
-    if (!headings.length) add('2.4.10', 'fail', '頁面沒有任何標題（h1–h6），內容沒有用章節標題組織。', null);
+    if (!headings.length) { if (!scoped) add('2.4.10', 'fail', '頁面沒有任何標題（h1–h6），內容沒有用章節標題組織。', null); }
     else {
-      if (!headings.some(function (h) { return h.tagName === 'H1' || h.getAttribute('aria-level') === '1'; })) add('1.3.1', 'warn', '頁面沒有 <h1> 主標題。', null);
+      if (!scoped && !headings.some(function (h) { return h.tagName === 'H1' || h.getAttribute('aria-level') === '1'; })) add('1.3.1', 'warn', '頁面沒有 <h1> 主標題。', null);
       var prev = 0;
       headings.forEach(function (h) {
         var lvl = h.tagName.charAt(0) === 'H' ? parseInt(h.tagName.charAt(1), 10) : parseInt(h.getAttribute('aria-level') || '2', 10);
@@ -591,13 +598,15 @@ function AAACheckerFactory() {
     });
 
     /* === 位置、多種方式 === */
+    if (!scoped) {
     mark('2.4.8'); mark('2.4.5');
     var crumb = doc.querySelector('[aria-label*=breadcrumb i], [aria-label*=麵包屑], [aria-label*=目前位置], [aria-label*=您在這裡], [class*=breadcrumb i], [id*=breadcrumb i], [class*=crumb i], [aria-current=page], [aria-current=location]');
     var crumbText = /(目前位置|您的位置|現在位置|您在這裡|所在位置|首頁\s*[>›»\/])/;
     if (!crumb && !crumbText.test(body.innerText || body.textContent || '')) add('2.4.8', 'fail', '找不到麵包屑或「目前位置」資訊，使用者無法得知自己在網站中的位置（AAA）。', null);
     var search = doc.querySelector('[role=search], input[type=search], form[action*=search i], input[name*=search i], input[name*=keyword i], input[name=q]');
-    var sitemap = all('a[href]').some(function (a) { return /(網站導覽|網站地圖|sitemap|site map)/i.test(norm(a.textContent) + ' ' + (a.getAttribute('href') || '')); });
+    var sitemap = Array.prototype.slice.call(doc.querySelectorAll('a[href]')).some(function (a) { return /(網站導覽|網站地圖|sitemap|site map)/i.test(norm(a.textContent) + ' ' + (a.getAttribute('href') || '')); });
     if (!search && !sitemap) add('2.4.5', 'warn', '找不到站內搜尋或網站導覽（Sitemap），請確認有多種方式可以找到頁面。', null);
+    } // end !scoped
 
     /* === 縮寫 === */
     mark('3.1.4');
@@ -607,7 +616,7 @@ function AAACheckerFactory() {
 
     /* === 文字層級：對比、視覺呈現、感官特性 === */
     mark('1.4.3'); mark('1.4.6'); mark('1.4.8'); mark('1.3.3'); mark('1.4.1');
-    var textEls = collectTextElements(doc);
+    var textEls = collectTextElements(doc, root);
     var bgImageCount = 0, bgImageExample = null;
     var abbrSet = {};
     var limit = options.maxTextElements || 4000;
@@ -667,7 +676,10 @@ function AAACheckerFactory() {
     var blocks = all('p, li, dd, blockquote, td, article > div, section > div, .content, [class*=content]').filter(function (el) {
       if (!isRendered(el) || isAriaHidden(el)) return false;
       var t = norm(el.innerText || el.textContent);
-      return t.length >= 40;
+      if (t.length < 40) return false;
+      // 版面容器（裡面主要是其他區塊）不是段落
+      if (el.tagName !== 'P' && directText(el).length < 20) return false;
+      return true;
     });
     var justifyN = 0, lhN = 0, widthN = 0, spacingN = 0;
     var justifyEx, lhEx, widthEx, spacingEx;
@@ -720,7 +732,7 @@ function AAACheckerFactory() {
 
     /* === 動畫 2.3.3 === */
     mark('2.3.3');
-    try {
+    if (!scoped) try {
       var anims = doc.getAnimations ? doc.getAnimations() : [];
       var running = anims.filter(function (a) { return a.playState === 'running'; });
       if (running.length && !hasReducedMotionRule(doc)) {
@@ -729,8 +741,28 @@ function AAACheckerFactory() {
       }
     } catch (e) { /* ignore */ }
 
+    /* === 文字圖像 1.4.5：大張圖片常是海報、公文截圖 === */
+    mark('1.4.5');
+    var bigImgs = all('img').filter(function (img) {
+      if (isAriaHidden(img) || !isRendered(img)) return false;
+      var r = img.getBoundingClientRect();
+      return r.width >= 200 && r.height >= 150 && !img.closest('header, nav, [class*=logo i], [class*=carousel i], [class*=banner i]');
+    });
+    if (scoped) bigImgs.forEach(function (img) {
+      add('1.4.5', 'warn', '內文有一張 ' + Math.round(img.getBoundingClientRect().width) + '×' + Math.round(img.getBoundingClientRect().height) + ' 的圖片。如果圖片裡是文字（海報、公文、表格截圖），內文必須另外提供相同的文字內容。替代文字：「' + truncate(img.getAttribute('alt') || '（無）', 60) + '」', img);
+    });
+    else if (bigImgs.length) add('1.4.5', 'warn', '頁面上有 ' + bigImgs.length + ' 張較大的圖片，請確認不是用圖片呈現文字（海報、公文截圖等）。', bigImgs[0]);
+
+    /* === 附件（PDF、Word 等，需人工確認） === */
+    all('a[href]').forEach(function (a) {
+      var href = a.getAttribute('href') || '';
+      var name = norm(a.textContent) || href;
+      var m = (href.split(/[?#]/)[0] + ' ' + name).match(/\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|zip|rar|7z|jpe?g|png)\b/i);
+      if (m) attachments.push({ type: m[1].toLowerCase().replace('jpeg', 'jpg'), name: truncate(name, 80), href: a.href });
+    });
+
     /* === 重排 1.4.10（需由外部在 320px 寬度量測後傳入） === */
-    if (options.reflow) {
+    if (options.reflow && !scoped) {
       mark('1.4.10');
       if (options.reflow.scrollWidth > options.reflow.width + 2) add('1.4.10', 'fail', '在 ' + options.reflow.width + 'px 寬度（相當於 1280px 放大 400%）時出現水平捲軸，內容寬度 ' + options.reflow.scrollWidth + 'px。', null);
     }
@@ -767,6 +799,9 @@ function AAACheckerFactory() {
       return {
         url: (doc.location && doc.location.href) || '',
         title: norm(doc.title),
+        scope: options.scope || '',
+        scopeFound: !options.scope || !!root,
+        attachments: attachments,
         date: new Date().toISOString(),
         results: results,
         criteria: status,
@@ -802,9 +837,9 @@ function AAACheckerFactory() {
     return norm(t);
   }
 
-  function collectTextElements(doc) {
+  function collectTextElements(doc, root) {
     var out = [];
-    var walker = doc.createTreeWalker(doc.body, 1 /* SHOW_ELEMENT */, null);
+    var walker = doc.createTreeWalker(root || doc.body, 1 /* SHOW_ELEMENT */, null);
     var el = walker.currentNode;
     while (el) {
       if (el.nodeType === 1 && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|svg|OPTION|TITLE)$/.test(el.tagName) && directText(el) && !isAriaHidden(el) && isRendered(el)) out.push(el);
