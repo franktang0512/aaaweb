@@ -345,6 +345,18 @@ function AAACheckerFactory() {
       add('2.2.2', 'fail', '使用 <' + el.tagName.toLowerCase() + '> 產生自動移動或閃爍的內容，且無法暫停。', el);
     });
 
+    /* === 沒有翻譯的程式代碼（例如 title="mainPart.GA017_001"） === */
+    mark('4.1.2');
+    all('[title], [alt], [aria-label], [placeholder], [value]').forEach(function (el) {
+      ['aria-label', 'alt', 'title', 'placeholder'].concat(/^(submit|button|reset)$/i.test(el.type || '') ? ['value'] : []).forEach(function (attr) {
+        var v = norm(el.getAttribute(attr));
+        if (v && /^[A-Za-z][\w-]*(\.[A-Za-z_][\w-]*)+$/.test(v) && /[._]\w*\d|[a-z][A-Z]|\.[a-z]+[A-Z_]/.test(v) && !/\.(com|tw|org|net|gov|edu|html?|php|aspx?|jpe?g|png|gif|svg|pdf|docx?|xlsx?)$/i.test(v)) {
+          var target = el.matches('input, select, textarea') ? '3.3.2' : '4.1.2';
+          add(target, 'fail', attr + '="' + v + '" 看起來是沒有翻譯的程式代碼（多語系鍵值），螢幕閱讀器會直接念出這串代碼。', el);
+        }
+      });
+    });
+
     /* === 重複的 id 與 ARIA 參照 === */
     mark('4.1.1'); mark('4.1.2');
     var idMap = {};
@@ -726,7 +738,9 @@ function AAACheckerFactory() {
     /* === 輪播與自動更新的內容（常見於首頁） === */
     all('[class*=carousel i], [class*=slider i], [class*=swiper i], [class*=slick i], [class*=marquee i], [class*=ticker i]').slice(0, 1).forEach(function (el) {
       if (!isRendered(el)) return;
-      var hasPause = el.querySelector('button[aria-label*=暫停], button[aria-label*=pause i], [class*=pause i], button[title*=暫停]') ||
+      var hasPause = Array.prototype.some.call(el.querySelectorAll('button, [role=button], a'), function (b) {
+          return /(暫停|停止|pause|stop)/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + b.className);
+        }) ||
         /(暫停|停止|pause|stop)/i.test(norm(el.textContent).slice(0, 2000));
       if (!hasPause) add('2.2.2', 'warn', '偵測到輪播／跑馬燈區塊，請確認它會自動輪播時有提供暫停按鈕。', el);
     });

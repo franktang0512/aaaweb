@@ -116,15 +116,24 @@ try {
     return r.result.value;
   };
 
-  // 重排：用 320px 寬度量測水平捲動
-  await S('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: false });
-  await new Promise(r => setTimeout(r, 800));
-  const reflow = await evalJson('({width: innerWidth, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)})');
-  await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await new Promise(r => setTimeout(r, 800));
+  // 先在一般寬度下檢測
+  const json = await evalJson(`(function(){ ${checkerSrc}\n; window.__aaa = AAACheckerFactory(); return JSON.stringify(window.__aaa.run(document)); })()`);
 
-  const json = await evalJson(`(function(){ ${checkerSrc}\n; var api = AAACheckerFactory(); return JSON.stringify(api.run(document, { reflow: ${JSON.stringify(reflow)} })); })()`);
+  // 再用 320px 寬度量測水平捲動（重排，1.4.10）。放在最後，避免網站切換成手機版畫面影響其他檢測
+  await S('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: false });
+  await new Promise(r => setTimeout(r, 1000));
+  const reflow = await evalJson('({width: innerWidth, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)})');
+
   const report = JSON.parse(json);
+  if (reflow.scrollWidth > reflow.width + 2) {
+    report.results.push({ sc: '1.4.10', level: 'AA', name: '重排', type: 'fail', msg: `在 ${reflow.width}px 寬度（相當於 1280px 放大 400%）時出現水平捲軸，內容寬度 ${reflow.scrollWidth}px。`, selector: '', snippet: '' });
+  }
+  const c1410 = report.criteria.find(c => c.sc === '1.4.10');
+  if (c1410) {
+    const n = report.results.filter(r => r.sc === '1.4.10' && r.type === 'fail').length;
+    c1410.status = n ? 'fail' : 'pass-partial'; c1410.fails = n;
+  }
+  report.summary = summarize(report.criteria);
   report.level = level;
   report.tool = 'check.mjs';
 
@@ -143,6 +152,17 @@ try {
 } finally {
   try { ws.close(); } catch {}
   cleanup();
+}
+
+function summarize(status) {
+  const rank = { A: 1, AA: 2, AAA: 3 };
+  const s = {};
+  for (const t of ['A', 'AA', 'AAA']) {
+    const c = status.filter(x => rank[x.level] <= rank[t]);
+    s[t] = { total: c.length, fail: c.filter(x => x.status === 'fail').length, warn: c.filter(x => x.status === 'warn').length,
+      pass: c.filter(x => x.status === 'pass' || x.status === 'pass-partial').length, manual: c.filter(x => x.status === 'manual').length };
+  }
+  return s;
 }
 
 function printReport(report, target) {
