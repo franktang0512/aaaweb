@@ -37,6 +37,8 @@
     '.ch{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:400;margin:0;cursor:pointer}' +
     'fieldset{border:0;margin:8px 0 0;padding:0}legend{font-weight:600;padding:0}' +
     'button{font:inherit;min-height:44px;min-width:44px;padding:6px 14px;border-radius:6px;border:2px solid #0b3d91;background:#fff;color:#0b3d91;cursor:pointer}' +
+    'a.btn{font:inherit;display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:6px;border:2px solid #0b3d91;text-decoration:underline}' +
+    'a.btn.pr{background:#0b3d91;color:#fff}' +
     'button.pr{background:#0b3d91;color:#fff}button.dg{border-color:#9b0000;color:#9b0000}' +
     'button:disabled{border-color:#6b7280;color:#333;background:#eee;cursor:not-allowed}' +
     ':focus-visible{outline:3px solid #111;outline-offset:2px;box-shadow:0 0 0 6px #ffbf00}' +
@@ -52,6 +54,8 @@
     '<section class="p" role="dialog" aria-labelledby="t" aria-modal="false">' +
     '<div class="top"><h2 id="t" tabindex="-1">公告無障礙抽查</h2><button type="button" id="x" aria-label="關閉抽查面板">✕</button></div>' +
     '<p class="hint" id="site"></p>' +
+    '<div id="wrong" hidden><p class="st err">這裡不是學校網站，無法抽查。請先打開學校網站首頁，再按一次書籤。</p>' +
+    '<div class="bar"><a class="btn pr" href="https://www.ck.tp.edu.tw/nss/p/index">打開建國中學網站</a></div></div>' +
     '<form id="f">' +
     '<label for="m">抽查月份</label><input type="month" id="m" required>' +
     '<label for="lv">目標等級</label><select id="lv"><option value="AA" selected>AA</option><option value="A">A</option><option value="AAA">AAA</option></select>' +
@@ -90,6 +94,8 @@
     delete window.__aaaScan;
   });
   window.__aaaScan = { show: show };
+  // 在抽查工具網頁或其他不是校園網站平台的網頁上按書籤：提示先打開學校網站
+  if (location.origin === ORIGIN || !/\/nss\//.test(location.pathname)) { $('#f').hidden = true; $('#wrong').hidden = false; }
   show();
 
   function status(t, isErr) { var s = $('#s'); s.textContent = t; s.className = 'st' + (isErr ? ' err' : ''); }
@@ -321,7 +327,7 @@
           var s = summarize(rep, level);
           reports[it.file] = rep;
           rows.push({ file: it.file, unit: it.unit, title: it.name, date: it.date, url: it.url, found: rep.scopeFound !== false,
-            fails: s.fails, warns: s.warns, attachments: rep.attachments || [], note: { verdict: '', text: '' } });
+            fails: s.fails, warns: s.warns, attachments: rep.attachments || [], urls: rep.urls || [], note: { verdict: '', text: '' } });
           doneN++;
           var bad = s.fails.filter(function (x) { return x.origin !== 'template'; }).length;
           log('[' + doneN + '/' + planned + '] ' + it.unit + '｜' + it.name + ' … ' + (rep.scopeFound === false ? '找不到內文' : bad ? '內文未符合 ' + bad + ' 項' : '內文未發現錯誤'));

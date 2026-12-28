@@ -196,7 +196,7 @@
     <h3 id="h-units">各科室統計</h3>
     <div class="table-wrap">
       <table aria-labelledby="h-units">
-        <thead><tr><th scope="col">科室</th><th scope="col" class="num">抽查則數</th><th scope="col" class="num">內文未符合</th><th scope="col" class="num">有附件</th><th scope="col">主要問題</th></tr></thead>
+        <thead><tr><th scope="col">科室</th><th scope="col" class="num">抽查則數</th><th scope="col" class="num">內文未符合</th><th scope="col" class="num">有附件</th><th scope="col" class="num">出現網址</th><th scope="col">主要問題</th></tr></thead>
         <tbody id="unit-body"></tbody>
       </table>
     </div>
@@ -214,6 +214,7 @@
           <option value="">全部公告</option>
           <option value="fail">只看內文未符合</option>
           <option value="attach">只看有附件</option>
+          <option value="url">只看內文出現網址</option>
           <option value="todo">只看尚未人工判定</option>
         </select>
       </div>
@@ -391,7 +392,8 @@
     $('#cards').innerHTML =
       card('manual', rows.length, '抽查公告') + card('fail', bad.length, '內文自動檢測未符合') +
       card('pass', found.length - bad.length, '內文未發現錯誤') + card('warn', attach.length, '有附件需人工確認') +
-      card('manual', judged.length + ' / ' + rows.length, '已人工判定');
+      card('manual', judged.length + ' / ' + rows.length, '已人工判定') +
+      card('warn', rows.filter(function (r) { return (r.urls || []).length; }).length, '內文直接出現網址（校內規定）');
     var tk = Object.keys(tpl);
     $('#tpl-box').hidden = !tk.length;
     $('#tpl-list').innerHTML = tk.map(function (k) { return '<li><strong>' + esc(k) + '</strong>：出現在 ' + tpl[k].n + ' 則公告。<br><span class="hint">' + esc(tpl[k].msg) + '</span></li>'; }).join('');
@@ -400,8 +402,8 @@
     // 各科室
     var units = {};
     rows.forEach(function (r) {
-      var u = units[r.unit] = units[r.unit] || { n: 0, bad: 0, att: 0, issues: {} };
-      u.n++; if (r.found && r.cFails.length) u.bad++; if (r.attachments.length) u.att++;
+      var u = units[r.unit] = units[r.unit] || { n: 0, bad: 0, att: 0, url: 0, issues: {} };
+      u.n++; if (r.found && r.cFails.length) u.bad++; if (r.attachments.length) u.att++; if ((r.urls || []).length) u.url++;
       r.cFails.forEach(function (f) { var k = f.sc + ' ' + f.name; u.issues[k] = (u.issues[k] || 0) + 1; });
     });
     var names = Object.keys(units).sort(function (x, y) { return units[y].bad - units[x].bad || units[y].n - units[x].n; });
@@ -409,7 +411,7 @@
       var u = units[n];
       var top = Object.keys(u.issues).sort(function (x, y) { return u.issues[y] - u.issues[x]; }).slice(0, 3)
         .map(function (k) { return esc(k) + '（' + u.issues[k] + ' 則）'; }).join('、') || '—';
-      return '<tr><th scope="row">' + esc(n || '（未標示）') + '</th><td class="num">' + u.n + '</td><td class="num">' + (u.bad ? '<span class="badge fail">' + u.bad + '</span>' : '0') + '</td><td class="num">' + u.att + '</td><td>' + top + '</td></tr>';
+      return '<tr><th scope="row">' + esc(n || '（未標示）') + '</th><td class="num">' + u.n + '</td><td class="num">' + (u.bad ? '<span class="badge fail">' + u.bad + '</span>' : '0') + '</td><td class="num">' + u.att + '</td><td class="num">' + (u.url ? '<span class="badge warn">' + u.url + '</span>' : '0') + '</td><td>' + top + '</td></tr>';
     }).join('');
 
     var sel = $('#f-unit'), cur = sel.value;
@@ -425,6 +427,7 @@
       if (unit && r.unit !== unit) return false;
       if (st === 'fail' && !(r.found && r.cFails.length)) return false;
       if (st === 'attach' && !r.attachments.length) return false;
+      if (st === 'url' && !(r.urls || []).length) return false;
       if (st === 'todo' && r.note && r.note.verdict) return false;
       return true;
     });
@@ -436,6 +439,8 @@
       else if (r.cFails.length) auto = '<span class="badge fail">內文未符合 ' + esc(audit.info.level) + '</span><ul class="issue-list">' +
         r.cFails.map(function (f) { return '<li>' + esc(f.sc + ' ' + f.name) + '（' + f.level + '）' + (f.n > 1 ? ' ×' + f.n : '') + '<br><span class="hint">' + esc(f.msg) + '</span></li>'; }).join('') + '</ul>';
       else auto = '<span class="badge pass">內文未發現錯誤</span>';
+      if ((r.urls || []).length) auto += '<p style="margin:4px 0 0"><span class="badge warn">校內規定：內文出現網址 ' + r.urls.length + ' 處</span></p><ul class="issue-list">' +
+        r.urls.map(function (u) { return '<li><span style="word-break:break-all">' + esc(u.text) + '</span><br><span class="hint">' + (u.linked ? '網址本身是連結文字，應改用說明文字設定超連結。' : '純文字網址，應改用說明文字設定超連結。') + '</span></li>'; }).join('') + '</ul>';
       if (r.found && r.tFails.length) auto += '<p class="hint" style="margin:4px 0 0">另有平台版型問題 ' + r.tFails.length + ' 項（非科室責任，見上方說明）</p>';
       if (r.found && r.warns.length) auto += '<details><summary>需人工確認 ' + r.warns.length + ' 項</summary><ul class="issue-list">' +
         r.warns.map(function (w) { return '<li>' + esc(w.sc + ' ' + w.name) + (w.n > 1 ? ' ×' + w.n : '') + (w.origin === 'template' ? '〔平台版型〕' : '') + '<br><span class="hint">' + esc(w.msg) + '</span></li>'; }).join('') + '</ul></details>';
@@ -483,14 +488,14 @@
   function csvCell(v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function downloadCsv() {
     var a = audit, fx = function (x) { return x.sc + ' ' + x.name + '（' + x.level + '）×' + x.n; };
-    var out = [['科室', '標題', '發布日期', '網址', '自動檢測結論', '未通過：內文（科室負責）', '未通過：平台版型（廠商負責）', '需確認的項目', '附件數', '附件類型', '人工判定', '抽查備註']];
+    var out = [['科室', '標題', '發布日期', '網址', '自動檢測結論', '未通過：內文（科室負責）', '未通過：平台版型（廠商負責）', '需確認的項目', '附件數', '附件類型', '內文出現的網址（校內規定）', '人工判定', '抽查備註']];
     a.rows.forEach(function (r) {
       var c = r.fails.filter(function (x) { return x.origin !== 'template'; }), t = r.fails.filter(function (x) { return x.origin === 'template'; });
       var types = []; r.attachments.forEach(function (x) { if (types.indexOf(x.type) < 0) types.push(x.type); });
       out.push([r.unit, r.title, r.date, r.url, !r.found ? '找不到內文（可能已下架）' : c.length ? '內文未符合 ' + a.info.level : '內文未發現錯誤',
         c.map(fx).join('；'), t.map(fx).join('；'),
         r.warns.map(function (x) { return fx(x) + (x.origin === 'template' ? '〔平台版型〕' : ''); }).join('；'),
-        r.attachments.length, types.join('、'), (r.note || {}).verdict || '', (r.note || {}).text || '']);
+        r.attachments.length, types.join('、'), (r.urls || []).map(function (u) { return u.text + (u.linked ? '' : '（未設連結）'); }).join('；'), (r.note || {}).verdict || '', (r.note || {}).text || '']);
     });
     saveBlob('\ufeff' + out.map(function (row) { return row.map(csvCell).join(','); }).join('\r\n'), 'text/csv;charset=utf-8', '無障礙抽查-' + a.name + '.csv');
   }

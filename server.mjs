@@ -132,7 +132,7 @@ function loadAudit(name) {
     return {
       file: f, unit: m['科室'] || '', title: m['標題'] || r.title, date: m['發布日期'] || '', url: m.url || r.url,
       found: r.scopeFound !== false, fails: group('fail'), warns: group('warn'),
-      attachments: r.attachments || [], note: notes[f] || { verdict: '', text: '' }
+      attachments: r.attachments || [], urls: r.urls || [], note: notes[f] || { verdict: '', text: '' }
     };
   });
   // 清單中有但沒有報告的（檢測失敗）
@@ -161,7 +161,7 @@ function listAudits() {
 
 function auditCsv(name) {
   const a = loadAudit(name);
-  const out = [['科室', '標題', '發布日期', '網址', '自動檢測結論', '未通過：內文（科室負責）', '未通過：平台版型（廠商負責）', '需確認的項目', '附件數', '附件類型', '人工判定', '抽查備註']];
+  const out = [['科室', '標題', '發布日期', '網址', '自動檢測結論', '未通過：內文（科室負責）', '未通過：平台版型（廠商負責）', '需確認的項目', '附件數', '附件類型', '內文出現的網址（校內規定）', '人工判定', '抽查備註']];
   for (const r of a.rows) {
     out.push([r.unit, r.title, r.date, r.url,
       !r.found ? '找不到內文（可能已下架）' : r.fails.some(x => x.origin !== 'template') ? `內文未符合 ${a.info.level}` : '內文未發現錯誤',
@@ -169,6 +169,7 @@ function auditCsv(name) {
       r.fails.filter(x => x.origin === 'template').map(x => `${x.sc} ${x.name}（${x.level}）×${x.n}`).join('；'),
       r.warns.map(x => `${x.sc} ${x.name}（${x.level}）×${x.n}${x.origin === 'template' ? '〔平台版型〕' : ''}`).join('；'),
       r.attachments.length, [...new Set(r.attachments.map(x => x.type))].join('、'),
+      r.urls.map(x => x.text + (x.linked ? '' : '（未設連結）')).join('；'),
       r.note.verdict, r.note.text]);
   }
   return toCsv(out);

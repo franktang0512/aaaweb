@@ -650,7 +650,7 @@ function AAACheckerFactory() {
       }
 
       // --- 連結僅靠顏色區分 ---
-      if (el.tagName === 'A' && cs.display === 'inline' && cs.textDecorationLine.indexOf('underline') === -1 && !el.querySelector('img')) {
+      if (el.tagName === 'A' && cs.display === 'inline' && !hasUnderline(el) && !el.querySelector('img')) {
         var par = el.parentElement;
         if (par && norm(directText(par)).length > 20) {
           var pcs = style(par);
@@ -761,6 +761,10 @@ function AAACheckerFactory() {
       if (m) attachments.push({ type: m[1].toLowerCase().replace('jpeg', 'jpg'), name: truncate(name, 80), href: a.href });
     });
 
+    /* === 校內規定：公告內文不可直接出現網址，應以文字設定超連結（不是 WCAG 準則，另外列出） === */
+    var urls = findUrls(options.content && !(root.matches && root.matches(options.content))
+      ? Array.prototype.slice.call(root.querySelectorAll(options.content)) : [root]);
+
     /* === 重排 1.4.10（需由外部在 320px 寬度量測後傳入） === */
     if (options.reflow && !scoped) {
       mark('1.4.10');
@@ -802,6 +806,7 @@ function AAACheckerFactory() {
         scope: options.scope || '',
         scopeFound: !options.scope || !!root,
         attachments: attachments,
+        urls: urls || [],
         date: new Date().toISOString(),
         results: results,
         criteria: status,
@@ -829,6 +834,50 @@ function AAACheckerFactory() {
     var x = a.split('.').map(Number), y = b.split('.').map(Number);
     for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
     return 0;
+  }
+
+  // 連結是否看得到底線：連結本身、連結裡的文字（<a><u>…</u></a>）或外層（<u><a>…</a></u>）有底線都算
+  function hasUnderline(a) {
+    var ul = function (e) { return style(e).textDecorationLine.indexOf('underline') !== -1; };
+    if (ul(a)) return true;
+    for (var p = a.parentElement, i = 0; p && i < 3 && !/^(P|DIV|LI|TD|BODY)$/.test(p.tagName); p = p.parentElement, i++) if (ul(p)) return true;
+    var kids = a.querySelectorAll('*');
+    if (!kids.length) return false;
+    var txt = norm(a.textContent), covered = '';
+    Array.prototype.forEach.call(kids, function (k) { if (ul(k)) covered += norm(k.textContent); });
+    return covered.length >= txt.length * 0.8;
+  }
+
+  // 找出文字中直接出現的網址（含全形冒號、短網址，以及 xxx.gov.tw/… 這類沒有 http 的寫法）
+  var URL_TAIL = '[^\\s<>"\'()（）「」『』【】，。、；！？]';
+  var URL_RE = new RegExp([
+    '(?:https?\\s*[:：]\\s*[/／]{2}|www\\.)' + URL_TAIL + '+',
+    '\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)+\\.(?:tw|com|org|net|gov|edu|io|cc|me)\\b(?:/' + URL_TAIL + '*)?',
+    '\\b[a-z0-9-]+\\.(?:com|org|net|tw|gle|ly|cc|gl|io|is|gd|me)/' + URL_TAIL + '*'
+  ].join('|'), 'gi');
+  function findUrls(roots) {
+    var out = [], seen = {};
+    roots.forEach(function (r) {
+      var doc = r.ownerDocument;
+      var w = doc.createTreeWalker(r, 4 /* NodeFilter.SHOW_TEXT */, null);
+      for (var n = w.nextNode(); n; n = w.nextNode()) {
+        var el = n.parentElement;
+        if (!el || el.closest('script, style, noscript, [hidden], [aria-hidden=true]') || !isRendered(el)) continue;
+        var t = n.nodeValue, m;
+        URL_RE.lastIndex = 0;
+        while ((m = URL_RE.exec(t))) {
+          if (t.charAt(m.index - 1) === '@' || t.charAt(m.index + m[0].length) === '@') continue; // 電子郵件
+          var u = m[0].replace(/[.:：/]+$/, '');
+          if (u.length < 6) continue;
+          var link = el.closest('a[href]');
+          var key = cssPath(el) + '|' + u;
+          if (seen[key]) continue;
+          seen[key] = 1;
+          out.push({ text: truncate(u, 120), linked: !!link, selector: cssPath(link || el), snippet: snippet(link || el) });
+        }
+      }
+    });
+    return out;
   }
 
   function directText(el) {

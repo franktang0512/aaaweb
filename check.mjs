@@ -178,6 +178,10 @@ function printReport(report, target) {
     console.log(`\n--- 附件（${report.attachments.length} 個，需人工確認是否可被螢幕閱讀器讀取） ---`);
     report.attachments.slice(0, 10).forEach(a => console.log(`  · [${a.type}] ${a.name}`));
   }
+  if (report.urls?.length) {
+    console.log(`\n--- 校內規定：內文直接出現網址（${report.urls.length} 處，應改用文字設定超連結） ---`);
+    report.urls.slice(0, 10).forEach(u => console.log(`  · ${u.text}${u.linked ? '' : '（未設連結）'}`));
+  }
 }
 
 /* ---------- 多個網址：產生總表 ---------- */
@@ -191,16 +195,16 @@ function issueText(report, type) {
 
 function writeSummary() {
   const metaCols = [...new Set(done.flatMap(d => Object.keys(d.it)).filter(k => k !== 'url' && !/^(網址|url)$/i.test(k)))];
-  const rows = [[...metaCols, '網址', '結論', '未通過準則數', '需確認準則數', '未通過的項目', '需確認的項目', '附件數', '附件類型', '報告檔']];
+  const rows = [[...metaCols, '網址', '結論', '未通過準則數', '需確認準則數', '未通過的項目', '需確認的項目', '附件數', '附件類型', '內文出現的網址（校內規定）', '報告檔']];
   for (const d of done) {
     const meta = metaCols.map(k => d.it[k] || '');
-    if (d.error) { rows.push([...meta, d.it.url, '檢測失敗：' + d.error, '', '', '', '', '', '', '']); continue; }
+    if (d.error) { rows.push([...meta, d.it.url, '檢測失敗：' + d.error, '', '', '', '', '', '', '', '']); continue; }
     const r = d.report;
-    if (!r.scopeFound) { rows.push([...meta, d.it.url, '找不到內文區塊（可能已下架）', '', '', '', '', '', '', path.basename(d.file)]); continue; }
+    if (!r.scopeFound) { rows.push([...meta, d.it.url, '找不到內文區塊（可能已下架）', '', '', '', '', '', '', '', path.basename(d.file)]); continue; }
     const s = r.summary[level];
     const types = [...new Set((r.attachments || []).map(a => a.type))].join('、');
     rows.push([...meta, d.it.url, s.fail ? `未符合 ${level}` : '自動檢測未發現錯誤', s.fail, s.warn,
-      issueText(r, 'fail'), issueText(r, 'warn'), (r.attachments || []).length, types, path.basename(d.file)]);
+      issueText(r, 'fail'), issueText(r, 'warn'), (r.attachments || []).length, types, (r.urls || []).map(u => u.text).join('；'), path.basename(d.file)]);
   }
   const csvFile = path.join(outDir, '總表.csv');
   fs.writeFileSync(csvFile, toCsv(rows), 'utf8');

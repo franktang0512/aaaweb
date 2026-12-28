@@ -194,6 +194,11 @@
         <p id="result-meta"></p>
         <div id="verdict" class="verdict"></div>
         <div class="cards" id="cards"></div>
+        <div id="url-box" class="panel" hidden>
+          <h3 style="margin-top:0">校內規定：內文直接出現網址</h3>
+          <p>公告內文不可直接顯示網址，應改用說明文字（例如「報名表單」）設定超連結。以下網址出現在內文中：</p>
+          <ul id="url-list"></ul>
+        </div>
 
         <div class="tabs" role="tablist" aria-label="結果檢視方式">
           <button type="button" role="tab" id="rtab-issues" aria-controls="rpane-issues" aria-selected="true">問題清單</button>
@@ -509,6 +514,9 @@
       v.className = 'verdict ok';
       v.textContent = '自動檢測沒有發現確定的錯誤。申請 ' + lv + ' 前，還要人工確認 ' + (s.warn + s.manual) + ' 項準則。';
     }
+    var urls = rep.urls || [];
+    $('#url-box').hidden = !urls.length;
+    $('#url-list').innerHTML = urls.map(function (u) { return '<li><code class="snip">' + esc(u.text) + '</code>' + (u.linked ? '（網址本身是連結文字）' : '（純文字，未設連結）') + '</li>'; }).join('');
     $('#cards').innerHTML =
       card('fail', s.fail, '未通過') + card('warn', s.warn, '需確認') +
       card('pass', s.pass, '自動檢測通過') + card('manual', s.manual, '需人工檢查');
