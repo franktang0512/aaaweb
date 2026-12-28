@@ -88,13 +88,13 @@ try {
     const items = await page.eval(`(async () => {
       const out = [];
       const sleep = ms => new Promise(r => setTimeout(r, ms));
-      for (let p = 1; p <= 100; p++) {
-        const body = { option: { number: 100, page: p, sort: { stime: -1, ctime: -1 },
+      for (let p = 1; p <= 500; p++) {
+        const body = { option: { number: 20, page: p, sort: { stime: -1, ctime: -1 },
           query: [{ match: { classId: ${JSON.stringify(src.classId)}, released: true, status: 'passed', show: true }, between: { max: 'dtime', min: 'stime', value: 'now' } }] },
           vector: 'private', static: false };
         let j = null, lastErr = '';
-        for (let t = 0; t < 4 && !j; t++) {
-          if (t) await sleep(2000 * t);
+        for (let t = 0; t < 6 && !j; t++) {
+          if (t) await sleep(5000 * t);
           try {
             const res = await fetch(${JSON.stringify(src.api)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
             const text = await res.text();

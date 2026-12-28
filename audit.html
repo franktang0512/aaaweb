@@ -44,7 +44,9 @@
   .choice input[type=number] { width: 5em; }
   .hint { color: var(--muted); font-size: .95rem; margin: 4px 0 0; }
   button, .btn { font: inherit; min-height: 44px; min-width: 44px; padding: 8px 16px; border-radius: 6px; border: 2px solid var(--primary); background: #fff; color: var(--primary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; gap: 6px; }
-  button.primary { background: var(--primary); color: #fff; }
+  button.primary, a.btn.primary { background: var(--primary); color: #fff; }
+  .bm-box { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0; }
+  ol.steps > li { max-width: 40em; margin-bottom: 12px; }
   button.danger { border-color: var(--fail); color: var(--fail); }
   button:disabled { border-color: var(--line); color: var(--muted); background: #eee; cursor: not-allowed; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
@@ -94,13 +96,31 @@
 </header>
 <nav class="crumb" aria-label="網站導覽">
   <ol>
-    <li><a href="/" aria-current="page">每月抽查</a></li>
-    <li><a href="/index.html">單頁檢測工具</a></li>
-    <li><a href="/README.md">使用說明</a></li>
+    <li><a href="audit.html" aria-current="page">每月抽查</a></li>
+    <li><a href="index.html">單頁檢測工具</a></li>
+    <li><a href="README.md" id="readme-link">使用說明</a></li>
   </ol>
 </nav>
 
 <main id="main" tabindex="-1">
+  <section id="bm-sec" aria-labelledby="h-bm" hidden>
+    <h2 id="h-bm">1. 新增抽查（在學校網站上按書籤）</h2>
+    <div class="panel">
+      <p>這個網頁不能直接讀取學校網站的資料（瀏覽器的安全限制），所以抽查要<strong>在學校網站上按一個書籤</strong>來執行。不需要安裝任何程式。</p>
+      <ol class="steps">
+        <li><strong>第一次使用：</strong>把下面的按鈕<strong>拖曳到瀏覽器的書籤列</strong>。看不到書籤列的話，先按 Ctrl + Shift + B 讓它顯示。
+          <div class="bm-box"><a id="bm" class="btn primary" href="#">公告無障礙抽查</a><button type="button" id="bm-copy">複製書籤網址</button></div>
+          <p class="hint" id="bm-hint">無法拖曳時：按「複製書籤網址」，在書籤列按右鍵選「新增網頁」（或「新增書籤」），名稱填「公告無障礙抽查」，網址貼上剛才複製的內容。</p></li>
+        <li>打開學校網站首頁，例如 <a href="https://www.ck.tp.edu.tw/nss/p/index" target="_blank" rel="noopener">建國中學首頁<span class="sr-only">（另開新視窗）</span></a>。</li>
+        <li>在學校網站上，按書籤列的「公告無障礙抽查」。畫面右上角會出現抽查面板，選擇月份後按「開始抽查」。</li>
+        <li>完成後按面板上的「開啟抽查結果」，結果會出現在這個網頁的「抽查紀錄」中。</li>
+      </ol>
+      <p class="hint">抽查結果只存在這台電腦的這個瀏覽器中，不會上傳到任何地方。換電腦或清除瀏覽器資料前，請先下載抽查總表或結果檔。</p>
+      <div class="toolbar"><button type="button" id="btn-import">匯入抽查結果檔（.json）</button><input type="file" id="import" accept=".json,application/json" hidden></div>
+      <p id="import-msg" role="status" class="status-line"></p>
+    </div>
+  </section>
+
   <h2 id="h-new">1. 新增抽查</h2>
   <form id="form" class="panel" novalidate>
     <div class="grid">
@@ -217,9 +237,10 @@
 </main>
 
 <footer>
-  <p>自動檢測只能涵蓋部分準則，抽查結論仍需由抽查人員人工判定。抽查紀錄存放在工具資料夾的 reports 資料夾中。</p>
+  <p>自動檢測只能涵蓋部分準則，抽查結論仍需由抽查人員人工判定。<span id="footer-store">抽查紀錄存放在工具資料夾的 reports 資料夾中。</span></p>
 </footer>
 
+<script src="audit-store.js"></script>
 <script>
 (function () {
   'use strict';
@@ -230,6 +251,8 @@
       return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; });
     });
   }
+  // 本機抽查工具（node server.mjs）或 GitHub Pages 等靜態網頁
+  var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var STATUS = { running: '進行中', done: '完成', error: '發生錯誤', cancelled: '已取消', empty: '該月沒有公告' };
   var MODE = function (i) { return i.mode === 'sample' ? '每科室抽 ' + i.per + ' 則' : '全部公告'; };
 
@@ -298,8 +321,17 @@
   });
 
   /* ---------- 抽查紀錄 ---------- */
+  function listAudits() {
+    if (LOCAL) return api('/api/audits');
+    return AuditStore.all().then(function (list) {
+      return { audits: list.sort(function (x, y) { return x.info.createdAt < y.info.createdAt ? 1 : -1; }).map(function (a) {
+        return { name: a.id, info: a.info, pages: a.rows.length,
+          bad: a.rows.filter(function (r) { return r.found && r.fails.some(function (f) { return f.origin !== 'template'; }); }).length };
+      }) };
+    });
+  }
   function loadHistory() {
-    api('/api/audits').then(function (r) {
+    listAudits().then(function (r) {
       var tb = $('#history-body');
       if (!r.audits.length) { tb.innerHTML = '<tr><td colspan="8">還沒有抽查紀錄。</td></tr>'; return; }
       tb.innerHTML = r.audits.map(function (a) {
@@ -318,14 +350,19 @@
     var o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
     if (o) openAudit(o.getAttribute('data-open'), true);
     if (d && confirm('確定要刪除這次抽查紀錄嗎？刪除後無法復原。')) {
-      api('/api/audits/' + encodeURIComponent(d.getAttribute('data-del')), { method: 'DELETE' }).then(loadHistory).catch(function (err) { alert(err.message); });
+      var del = d.getAttribute('data-del');
+      (LOCAL ? api('/api/audits/' + encodeURIComponent(del), { method: 'DELETE' }) : AuditStore.del(del))
+        .then(function () { if (audit && audit.name === del) { audit = null; $('#result').hidden = true; } loadHistory(); }).catch(function (err) { alert(err.message); });
     }
   });
 
   /* ---------- 抽查結果 ---------- */
   var audit = null;
   function openAudit(name, focus) {
-    api('/api/audits/' + encodeURIComponent(name)).then(function (a) {
+    (LOCAL ? api('/api/audits/' + encodeURIComponent(name)) : AuditStore.get(name).then(function (a) {
+      if (!a) throw new Error('找不到這次抽查紀錄。');
+      return { name: a.id, info: a.info, rows: a.rows, planned: a.planned };
+    })).then(function (a) {
       audit = a;
       history.replaceState(null, '', '#audit=' + encodeURIComponent(name));
       renderAudit();
@@ -358,7 +395,7 @@
     var tk = Object.keys(tpl);
     $('#tpl-box').hidden = !tk.length;
     $('#tpl-list').innerHTML = tk.map(function (k) { return '<li><strong>' + esc(k) + '</strong>：出現在 ' + tpl[k].n + ' 則公告。<br><span class="hint">' + esc(tpl[k].msg) + '</span></li>'; }).join('');
-    $('#btn-csv').href = '/api/audits/' + encodeURIComponent(a.name) + '/csv';
+    $('#btn-csv').href = LOCAL ? '/api/audits/' + encodeURIComponent(a.name) + '/csv' : '#';
 
     // 各科室
     var units = {};
@@ -402,7 +439,8 @@
       if (r.found && r.tFails.length) auto += '<p class="hint" style="margin:4px 0 0">另有平台版型問題 ' + r.tFails.length + ' 項（非科室責任，見上方說明）</p>';
       if (r.found && r.warns.length) auto += '<details><summary>需人工確認 ' + r.warns.length + ' 項</summary><ul class="issue-list">' +
         r.warns.map(function (w) { return '<li>' + esc(w.sc + ' ' + w.name) + (w.n > 1 ? ' ×' + w.n : '') + (w.origin === 'template' ? '〔平台版型〕' : '') + '<br><span class="hint">' + esc(w.msg) + '</span></li>'; }).join('') + '</ul></details>';
-      auto += '<p style="margin:4px 0 0"><a href="/index.html?report=' + encodeURIComponent(base + r.file) + '" target="_blank" rel="noopener">詳細報告<span class="sr-only">：' + esc(r.title) + '（另開新視窗）</span></a></p>';
+      var detail = LOCAL ? '/index.html?report=' + encodeURIComponent(base + r.file) : 'index.html?audit=' + encodeURIComponent(audit.name) + '&file=' + encodeURIComponent(r.file);
+      auto += '<p style="margin:4px 0 0"><a href="' + esc(detail) + '" target="_blank" rel="noopener">詳細報告<span class="sr-only">：' + esc(r.title) + '（另開新視窗）</span></a></p>';
       var att = r.attachments.length
         ? '<details><summary>' + r.attachments.length + ' 個附件</summary><ul>' + r.attachments.map(function (x) {
             return '<li><a href="' + esc(x.href) + '" target="_blank" rel="noopener">[' + esc(x.type.toUpperCase()) + '] ' + esc(x.name) + '<span class="sr-only">（另開新視窗）</span></a></li>'; }).join('') + '</ul></details>'
@@ -429,7 +467,8 @@
     var verdict = cell.querySelector('select').value, text = cell.querySelector('textarea').value;
     var row = audit.rows.filter(function (r) { return r.file === file; })[0];
     row.note = { verdict: verdict, text: text };
-    api('/api/audits/' + encodeURIComponent(audit.name) + '/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: file, verdict: verdict, text: text }) })
+    (LOCAL ? api('/api/audits/' + encodeURIComponent(audit.name) + '/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: file, verdict: verdict, text: text }) })
+      : AuditStore.saveNote(audit.name, file, { verdict: verdict, text: text }))
       .then(function () { cell.querySelector('.saved').textContent = '已儲存'; setTimeout(function () { cell.querySelector('.saved').textContent = ''; }, 2500); updateJudged(); })
       .catch(function (e) { cell.querySelector('.saved').textContent = '儲存失敗：' + e.message; });
   }
@@ -440,9 +479,82 @@
   }
   $('#page-body').addEventListener('change', function (e) { if (e.target.matches('[data-k]')) saveNote(e.target); });
 
+  /* ---------- 瀏覽器版（GitHub Pages）：書籤、匯入、下載 ---------- */
+  function csvCell(v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadCsv() {
+    var a = audit, fx = function (x) { return x.sc + ' ' + x.name + '（' + x.level + '）×' + x.n; };
+    var out = [['科室', '標題', '發布日期', '網址', '自動檢測結論', '未通過：內文（科室負責）', '未通過：平台版型（廠商負責）', '需確認的項目', '附件數', '附件類型', '人工判定', '抽查備註']];
+    a.rows.forEach(function (r) {
+      var c = r.fails.filter(function (x) { return x.origin !== 'template'; }), t = r.fails.filter(function (x) { return x.origin === 'template'; });
+      var types = []; r.attachments.forEach(function (x) { if (types.indexOf(x.type) < 0) types.push(x.type); });
+      out.push([r.unit, r.title, r.date, r.url, !r.found ? '找不到內文（可能已下架）' : c.length ? '內文未符合 ' + a.info.level : '內文未發現錯誤',
+        c.map(fx).join('；'), t.map(fx).join('；'),
+        r.warns.map(function (x) { return fx(x) + (x.origin === 'template' ? '〔平台版型〕' : ''); }).join('；'),
+        r.attachments.length, types.join('、'), (r.note || {}).verdict || '', (r.note || {}).text || '']);
+    });
+    saveBlob('\ufeff' + out.map(function (row) { return row.map(csvCell).join(','); }).join('\r\n'), 'text/csv;charset=utf-8', '無障礙抽查-' + a.name + '.csv');
+  }
+  function saveBlob(text, type, name) {
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: type }));
+    link.download = name;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 5000);
+  }
+  function importAudit(a, how) {
+    return AuditStore.save(a).then(function () {
+      $('#import-msg').textContent = '已' + how + '「' + a.info.month + '」的抽查結果（' + a.rows.length + ' 則）。';
+      loadHistory();
+      openAudit(a.id, true);
+    });
+  }
+
+  if (!LOCAL) {
+    $('#bm-sec').hidden = false;
+    $('#h-new').hidden = true; $('#form').hidden = true;
+    $('#h-history').textContent = '2. 抽查紀錄（存在這個瀏覽器中）';
+    $('#footer-store').textContent = '抽查紀錄只存在這台電腦的這個瀏覽器中。';
+    $('#readme-link').href = 'https://github.com/franktang0512/aaaweb#readme';
+    var scanUrl = new URL('scan.js', location.href).href;
+    var bm = "javascript:(function(){if(window.__aaaScan){window.__aaaScan.show();return}var s=document.createElement('script');s.src='" + scanUrl +
+      "?v='+Date.now();s.onerror=function(){alert('無法載入抽查工具，請確認網路連線。')};document.documentElement.appendChild(s)})()";
+    $('#bm').href = bm;
+    $('#bm').addEventListener('click', function (e) {
+      e.preventDefault();
+      $('#bm-hint').textContent = '這個按鈕要「拖曳」到書籤列，再到學校網站上按書籤使用；在這裡直接點沒有作用。無法拖曳的話，請按「複製書籤網址」。';
+    });
+    $('#bm-copy').addEventListener('click', function () {
+      var ok = function () { $('#bm-hint').textContent = '已複製書籤網址。請在書籤列按右鍵選「新增網頁」，名稱填「公告無障礙抽查」，網址貼上（Ctrl + V）。'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(bm).then(ok, function () { prompt('請複製下面的書籤網址：', bm); });
+      else prompt('請複製下面的書籤網址：', bm);
+    });
+    $('#btn-import').addEventListener('click', function () { $('#import').click(); });
+    $('#import').addEventListener('change', function () {
+      var f = this.files[0]; this.value = '';
+      if (!f) return;
+      f.text().then(function (t) { return importAudit(JSON.parse(t), '匯入'); })
+        .catch(function (e) { $('#import-msg').textContent = '匯入失敗：' + (e instanceof SyntaxError ? '這不是抽查結果檔。' : e.message); });
+    });
+    $('#btn-csv').addEventListener('click', function (e) { e.preventDefault(); if (audit) downloadCsv(); });
+
+    // 學校網站上的抽查面板按「開啟抽查結果」：從開啟這個網頁的視窗接收結果
+    if (location.hash === '#import' && window.opener) {
+      $('#import-msg').textContent = '正在從學校網站接收抽查結果…';
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.opener || !e.data || e.data.type !== 'aaa-audit') return;
+        var src = e.source, origin = e.origin;
+        importAudit(e.data.audit, '收到')
+          .then(function () { src.postMessage({ type: 'aaa-saved', ok: true }, origin); })
+          .catch(function (err) { $('#import-msg').textContent = '儲存失敗：' + err.message; src.postMessage({ type: 'aaa-saved', ok: false, error: err.message }, origin); });
+      });
+      window.opener.postMessage({ type: 'aaa-ready' }, '*');
+      history.replaceState(null, '', location.pathname);
+    }
+  }
+
   /* ---------- 開始 ---------- */
   loadHistory();
-  poll();
+  if (LOCAL) poll();
   var m = location.hash.match(/^#audit=(.+)$/);
   if (m) openAudit(decodeURIComponent(m[1]), false);
 })();

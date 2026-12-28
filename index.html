@@ -254,6 +254,7 @@
 </footer>
 
 <script src="aaa-checker.js"></script>
+<script src="audit-store.js"></script>
 <script>
 (function () {
   'use strict';
@@ -428,6 +429,7 @@
   function showLoaded(loaded) {
     if (!loaded.length) return;
     pages = loaded;
+    $('#results-area').hidden = false;
     $('#preview-col').hidden = true;
     previewPage = -1;
     if (loaded[0].report.level) $('#level').value = loaded[0].report.level;
@@ -443,6 +445,15 @@
   // 用網址參數開啟報告：index.html?report=reports/xxx.json（需透過本機抽查工具開啟）
   var params = new URLSearchParams(location.search);
   var reportUrls = params.getAll('report');
+  // 瀏覽器版每月抽查的詳細報告：index.html?audit=<抽查代碼>&file=<編號>（資料存在這個瀏覽器中）
+  if (params.get('audit') && window.AuditStore) {
+    status('正在載入報告…');
+    AuditStore.get(params.get('audit')).then(function (a) {
+      var rep = a && a.reports && a.reports[params.get('file')];
+      if (!rep) throw new Error('找不到這份報告，可能已被刪除。');
+      showLoaded([{ name: reportName(rep, params.get('file')), report: rep }]);
+    }).catch(function (e) { status('無法載入報告：' + e.message); });
+  }
   if (reportUrls.length && /^https?:$/.test(location.protocol)) {
     status('正在載入報告…');
     Promise.all(reportUrls.map(function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }))

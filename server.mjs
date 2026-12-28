@@ -81,7 +81,7 @@ function startJob(p) {
     if (rows.length < 2) return finish('empty', `${month} 沒有找到任何公告。`);
     job.step = '檢測'; job.total = rows.length - 1; job.finished = 0;
     log(`▶ 檢測 ${job.total} 則公告（目標等級 ${level}）`);
-    const cArgs = ['check.mjs', `--list=${listFile}`, `--level=${level}`, `--dir=${dir}`, '--concurrency=3'];
+    const cArgs = ['check.mjs', `--list=${listFile}`, `--level=${level}`, `--dir=${dir}`, '--concurrency=2'];
     if (scope) cArgs.push(`--scope=${scope}`);
     if (content) cArgs.push(`--content=${content}`);
     code = await run(cArgs);
