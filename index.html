@@ -530,8 +530,14 @@
     var lv = level();
     var type = $('#f-type').value;
     var q = $('#f-text').value.trim().toLowerCase();
-    return rep.results.map(function (r, i) { r._i = i; return r; }).filter(function (r) {
-      if (RANK[r.level] > RANK[lv]) return false;
+    // 校內規定（內文直接出現網址）也列進問題清單，排在最前面
+    var extra = (rep.urls || []).map(function (u, k) {
+      return { _i: 'u' + k, sc: '校內規定', name: '內文直接出現網址', level: '校內', type: 'fail',
+        msg: '內文直接顯示網址「' + u.text + '」' + (u.linked ? '（網址本身是連結文字）' : '（純文字，未設連結）') + '。請改用說明文字（例如「線上報名表單」）設定超連結。',
+        selector: u.selector, snippet: u.snippet };
+    });
+    return extra.concat(rep.results.map(function (r, i) { r._i = i; return r; })).filter(function (r) {
+      if (r.level !== '校內' && RANK[r.level] > RANK[lv]) return false;
       if (type !== 'all' && r.type !== type) return false;
       if (q && (r.sc + ' ' + r.name + ' ' + r.msg + ' ' + r.selector).toLowerCase().indexOf(q) === -1) return false;
       return true;
@@ -566,7 +572,8 @@
   $('#issues').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-hl]');
     if (!b) return;
-    var r = pages[current].report.results[+b.getAttribute('data-hl')];
+    var hl = b.getAttribute('data-hl'), cur = pages[current].report;
+    var r = hl.charAt(0) === 'u' ? (cur.urls || [])[+hl.slice(1)] : cur.results[+hl];
     var doc = frame.contentDocument;
     var el = r.el && r.el.ownerDocument === doc ? r.el : (doc && r.selector ? doc.querySelector(r.selector) : null);
     if (!el) { status('在預覽中找不到這個元素。'); return; }
